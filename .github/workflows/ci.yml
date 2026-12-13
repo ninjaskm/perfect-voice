@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust (stable, MSVC)
+        uses: dtolnay/rust-toolchain@stable
+      - name: Verify project and version
+        shell: pwsh
+        run: .\scripts\verify.ps1
+      - name: Run tests
+        shell: pwsh
+        run: .\scripts\test.ps1
+      - name: Build release
+        shell: pwsh
+        run: .\scripts\build.ps1
+      - name: Smoke test the release exe
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          $output = & .\target\release\perfect-voice.exe
+          $output | ForEach-Object { Write-Host $_ }
+          if (-not ($output -join "`n").Contains("Perfect Voice $version")) {
+            throw "smoke: exe did not print 'Perfect Voice $version'"
+          }
+          Write-Host "PERFECT_VOICE_SMOKE_OK $version"

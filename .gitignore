@@ -1,0 +1,4 @@
+# Only secrets and generated files. Code, docs and scripts stay in the repo.
+target/
+.env
+*.env
