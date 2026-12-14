@@ -38,9 +38,48 @@ Product version lives in the `VERSION` file.
 
 ## Quick index
 
+- `2026-12-13-v0.002-wasapi-routing` — 13/12/2026 — v0.002 WASAPI
+  capture and VB-CABLE routing (SPEC-002), console CLI, P1.1 awaiting
+  the author's real-machine validation.
 - `2026-12-13-v0.001-dsp-core` — 13/12/2026 — v0.001 DSP core, project
   skeleton, installer decisions and documents redone with the author's
   skills, all in English.
+
+## 13/12/2026 — v0.002: WASAPI capture and VB-CABLE routing
+
+`2026-12-13-v0.002-wasapi-routing` — P1.1 implemented as SPEC-002:
+console routing from the real microphone to CABLE Input; P1.1 stays
+open until the author's Discord/game test and his word.
+
+- [decided] Author approved starting P1.1 on 2026-12-13; SPEC-002
+  (`docs/specs/SPEC-002-wasapi-vb-cable-routing.md`) records the
+  contract, requirements and acceptance criteria before the code.
+- [done] Windows shell in `src/shell/`: pure CLI parsing
+  (`--list-devices`, `--mic`, `--output`, `--gain-db`, `--bass-db`,
+  `--treble-db`, `--version`, `--help`), device selection by name
+  part, format conversion (float32 and 16/24/32-bit PCM, downmix,
+  upmix, streaming linear resampling) and the 48 kHz mono pipeline
+  with a half-second latency cap and peak metering; the COM/WASAPI
+  loop (`src/shell/windows.rs`, official Microsoft `windows` crate)
+  captures in shared mode, runs the voice chain and renders to
+  CABLE Input, with clear English errors for missing VB-CABLE,
+  missing microphone and devices disappearing mid-stream.
+- [measured] 64 unit tests green in the agent's Linux VM (the 32 DSP
+  tests from v0.001 plus 32 new shell tests: CLI, selection,
+  conversion, pipeline), clippy clean on Linux and on the
+  `x86_64-pc-windows-gnu` target, and `cargo check` for that Windows
+  target passing, all measured 2026-12-13.
+- [author report] On the author's PC the same day: Build Tools C++
+  installed, verify OK 0.001, 32 tests green, release build OK and
+  the public repository created with the first commit pushed
+  (`9816d21`).
+- [unverified] Real Windows MSVC compilation of v0.002, end-to-end
+  latency and the Discord/game listening test: none measured yet;
+  the author's build and voice test are the proof, and P1.1 does not
+  close without them and his word.
+- [done] Version bumped to 0.002 (Cargo 0.0.2) across VERSION,
+  Cargo.toml, README and this entry; CI smoke test now runs
+  `--version` because running with no arguments starts routing.
 
 ## 13/12/2026 — v0.001: DSP core and project skeleton
 

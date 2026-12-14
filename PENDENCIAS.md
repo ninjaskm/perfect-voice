@@ -4,10 +4,8 @@ Scope: only open work lives here. Dated records live in CHANGELOG.md,
 stable rules live in CONTEXTO.md and the overview lives in README.md.
 
 Updated on 2026-12-13. Sources reread in this edit: README.md,
-CONTEXTO.md, CHANGELOG.md and the author's decisions recorded in
-CONTEXTO.md §3 and §4. Honest limit: the state on the author's PC
-(Build Tools installed, tests running on Windows) was not reread in
-this edit.
+CONTEXTO.md, CHANGELOG.md, SPEC-002 and the author's decisions
+recorded in CONTEXTO.md §3 and §4.
 
 ## Certainty legend
 
@@ -38,12 +36,13 @@ this edit.
 
 ## Suggested next action
 
-1. P1.1 — WASAPI capture and VB-CABLE routing, the slice that makes
-   Perfect Voice a usable microphone.
+1. P1.1 — implemented in v0.002 (SPEC-002); author validates on his
+   PC (build, --list-devices, Discord with CABLE Output) and closes
+   the item with his word.
 2. P2.1 — echo cancellation with a real-room test, the product's biggest
    technical risk.
-3. P7.1 — create the public repository and first push, so CI validates
-   on Windows what today was only measured outside it.
+3. P7.1 — repository created and first push done (`9816d21`); confirm
+   CI green on Windows, release still depends on a stable version.
 
 ## P1 — Capture and routing
 
@@ -248,3 +247,4 @@ in the suggested next action at the start of this file.
 - Installer flow and licensing: CONTEXTO.md §4.
 - Ready-to-paste commands: Comandos.md.
 - DSP core specification: `docs/specs/SPEC-001-dsp-core.md`.
+- Routing specification: `docs/specs/SPEC-002-wasapi-vb-cable-routing.md`.

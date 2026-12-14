@@ -24,7 +24,7 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content VERSION -Raw).Trim()
-          $output = & .\target\release\perfect-voice.exe
+          $output = & .\target\release\perfect-voice.exe --version
           $output | ForEach-Object { Write-Host $_ }
           if (-not ($output -join "`n").Contains("Perfect Voice $version")) {
             throw "smoke: exe did not print 'Perfect Voice $version'"

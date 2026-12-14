@@ -32,15 +32,38 @@ cd C:\Users\teteu\Desktop\perfect-voice; powershell -ExecutionPolicy Bypass -Fil
 cd C:\Users\teteu\Desktop\perfect-voice; powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1
 ```
 
-## Run
+## Run (route microphone to CABLE Input until Ctrl+C)
 
 ```powershell
-cd C:\Users\teteu\Desktop\perfect-voice; powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1
+cd C:\Users\teteu\Desktop\perfect-voice; powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1 --gain-db 12
 ```
+
+## List audio devices
+
+```powershell
+C:\Users\teteu\Desktop\perfect-voice\target\release\perfect-voice.exe --list-devices
+```
+
+## Route with gain and tone (built executable)
+
+```powershell
+C:\Users\teteu\Desktop\perfect-voice\target\release\perfect-voice.exe --gain-db 12
+```
+
+Pick a specific microphone by name part (see --list-devices):
+
+```powershell
+C:\Users\teteu\Desktop\perfect-voice\target\release\perfect-voice.exe --mic "Microphone" --gain-db 12 --treble-db 3
+```
+
+In Discord or the game, pick **CABLE Output** as the microphone.
+If VB-CABLE is missing, the program says so and points to the
+official page https://vb-audio.com/Cable/ (install, restart
+Windows, run again).
 
 ## Check the version
 
 ```powershell
 Get-Content C:\Users\teteu\Desktop\perfect-voice\VERSION
-Select-String -Path C:\Users\teteu\Desktop\perfect-voice\Cargo.toml -SimpleMatch 'version = "0.0.1"'
+Select-String -Path C:\Users\teteu\Desktop\perfect-voice\Cargo.toml -SimpleMatch 'version = "0.0.2"'
 ```

@@ -1,15 +1,30 @@
 [package]
 name = "perfect-voice"
 # Cargo requires semver without leading zeroes, so the product version in
-# VERSION (0.001) maps to Cargo 0.0.1. build.rs and scripts/verify.* fail
+# VERSION (0.002) maps to Cargo 0.0.2. build.rs and scripts/verify.* fail
 # the build if the two ever disagree. See CONTEXTO.md "Version mapping".
-version = "0.0.1"
+version = "0.0.2"
 edition = "2021"
 license = "MIT"
 description = "Open-source virtual microphone for Discord and games, with extreme controllable gain, noise removal, echo cancellation and voice tone control"
 repository = "https://github.com/ninjaskm/perfect-voice"
 
 [dependencies]
+
+# Official Microsoft bindings for WASAPI/COM. Windows only: the pure
+# DSP core and shell logic build and test on any platform.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.58", features = [
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_Media_Multimedia",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Console",
+    "Win32_System_Variant",
+    "Win32_UI_Shell_PropertiesSystem",
+] }
 
 [profile.release]
 opt-level = 3

@@ -1,11 +1,13 @@
-//! Perfect Voice DSP core.
+//! Perfect Voice: virtual microphone for Discord and games.
 //!
-//! Pure audio logic only: no UI, no operating-system audio, no network.
-//! The Windows shell (WASAPI capture, echo cancellation, noise removal,
-//! VB-CABLE routing, tray UI) will feed this core 48 kHz mono `f32`
-//! frames. See CONTEXTO.md for the module contract.
+//! `dsp` is the pure audio core (no UI, no operating system, no
+//! network). `shell` is everything around it: CLI, device selection,
+//! format conversion and, on Windows, the WASAPI capture/render loop
+//! feeding VB-CABLE. The shell feeds the core 48 kHz mono `f32`
+//! frames. See CONTEXTO.md and docs/specs/ for the contracts.
 
 pub mod dsp;
+pub mod shell;
 
 /// Product version, derived from the VERSION file by build.rs.
 pub const VERSION: &str = env!("PERFECT_VOICE_VERSION");

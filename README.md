@@ -18,8 +18,11 @@ locally on your PC. No account, no cloud, no audio leaves the machine.
 
 ## Status
 
-Current state: **v0.001, DSP core only** (the tested audio-processing
-core, not yet a usable microphone app). What is missing lives in
+Current state: **v0.002, WASAPI capture and VB-CABLE routing from the
+console** (default microphone through the voice chain into CABLE
+Input, with `--list-devices`, `--mic`, `--output`, `--gain-db`,
+`--bass-db` and `--treble-db`). Echo cancellation, noise removal and
+the tray interface do not exist yet. What is missing lives in
 [PENDENCIAS.md](PENDENCIAS.md); dated records live in
 [CHANGELOG.md](CHANGELOG.md).
 
@@ -119,6 +122,13 @@ cd C:\Users\teteu\Desktop\perfect-voice; powershell -ExecutionPolicy Bypass -Fil
 cd C:\Users\teteu\Desktop\perfect-voice; powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1
 ```
 
+Run the built executable directly to list devices or route with gain
+(full list in [Comandos.md](Comandos.md)):
+
+```powershell
+C:\Users\teteu\Desktop\perfect-voice\target\release\perfect-voice.exe --list-devices
+C:\Users\teteu\Desktop\perfect-voice\target\release\perfect-voice.exe --gain-db 12
+
 Or with Cargo directly: `cargo test`, `cargo build --release`.
 
 ## Repository map
@@ -140,8 +150,9 @@ task needs it; **never** = never open or commit.
   mapping check. On task.
 - `LICENSE` — MIT license. Free.
 - `src/` — Rust code. `src/dsp/` is the pure DSP core (high-pass, gate,
-  tone EQ, gain, limiter); `src/lib.rs` and `src/main.rs` are the shell.
-  On task.
+  tone EQ, gain, limiter); `src/shell/` is the CLI, device selection,
+  format conversion and the Windows WASAPI routing loop;
+  `src/lib.rs` and `src/main.rs` wire them together. On task.
 - `scripts/` — PowerShell and shell build/test/verify/run scripts,
   fail-fast with a final OK line. On task.
 - `docs/specs/` — one spec per module/feature (`SPEC-001-<slug>.md`).
@@ -186,9 +197,11 @@ task needs it; **never** = never open or commit.
 
 ## Limitations
 
-v0.001 is the DSP core with unit tests; microphone capture, echo
-cancellation, noise removal, VB-CABLE routing, tray UI and the installer
-do not exist yet and are tracked in [PENDENCIAS.md](PENDENCIAS.md).
+v0.002 routes the microphone through the voice chain into CABLE Input
+from the console; echo cancellation, noise removal, tray UI and the
+installer do not exist yet and are tracked in
+[PENDENCIAS.md](PENDENCIAS.md). Device disappearance stops routing
+with a clear error instead of reconnecting automatically.
 Windows only. VB-CABLE is a separate VB-Audio product with its own
 license and donation model.
 
@@ -202,8 +215,8 @@ needs the author's explicit decision first.
 ## Version
 
 The product version lives in the [VERSION](VERSION) file (currently
-`0.001`) and rises by `0.001` per delivery. Cargo needs semver, so
-`0.001` maps to Cargo `0.0.1`; `build.rs` and `scripts/verify.*` fail if
+`0.002`) and rises by `0.001` per delivery. Cargo needs semver, so
+`0.002` maps to Cargo `0.0.2`; `build.rs` and `scripts/verify.*` fail if
 they ever disagree. Full rule in CONTEXTO.md §6.
 
 ## License
