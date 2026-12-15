@@ -37,4 +37,22 @@ fn main() {
     }
 
     println!("cargo:rustc-env=PERFECT_VOICE_VERSION={product}");
+    embed_icon(Path::new(&manifest_dir));
 }
+
+/// Embeds assets/perfect-voice.ico into the Windows executable.
+/// The icon is cosmetic: if the resource compiler is unavailable
+/// the build continues and the window/tray icon still shows.
+#[cfg(windows)]
+fn embed_icon(manifest_dir: &Path) {
+    let icon = manifest_dir.join("assets").join("perfect-voice.ico");
+    println!("cargo:rerun-if-changed={}", icon.display());
+    let mut resource = winresource::WindowsResource::new();
+    resource.set_icon(&icon.to_string_lossy());
+    if let Err(err) = resource.compile() {
+        println!("cargo:warning=could not embed the app icon: {err}");
+    }
+}
+
+#[cfg(not(windows))]
+fn embed_icon(_manifest_dir: &Path) {}

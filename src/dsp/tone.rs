@@ -11,6 +11,7 @@ pub const MAX_TONE_DB: f32 = 12.0;
 /// The two tone sliders the user sees: Bass and Treble.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ToneEq {
+    sample_rate: f32,
     bass: Biquad,
     treble: Biquad,
     bass_db: f32,
@@ -22,11 +23,25 @@ impl ToneEq {
         check_range("bass_db", bass_db, -MAX_TONE_DB, MAX_TONE_DB)?;
         check_range("treble_db", treble_db, -MAX_TONE_DB, MAX_TONE_DB)?;
         Ok(Self {
+            sample_rate,
             bass: Biquad::low_shelf(sample_rate, BASS_FREQUENCY_HZ, bass_db, 0.707)?,
             treble: Biquad::high_shelf(sample_rate, TREBLE_FREQUENCY_HZ, treble_db, 0.707)?,
             bass_db,
             treble_db,
         })
+    }
+
+    /// Changes both tone sliders live, keeping filter state.
+    pub fn set_db(&mut self, bass_db: f32, treble_db: f32) -> Result<(), DspError> {
+        let bass = Biquad::low_shelf(self.sample_rate, BASS_FREQUENCY_HZ, bass_db, 0.707)?;
+        let treble = Biquad::high_shelf(self.sample_rate, TREBLE_FREQUENCY_HZ, treble_db, 0.707)?;
+        check_range("bass_db", bass_db, -MAX_TONE_DB, MAX_TONE_DB)?;
+        check_range("treble_db", treble_db, -MAX_TONE_DB, MAX_TONE_DB)?;
+        self.bass.retune(&bass);
+        self.treble.retune(&treble);
+        self.bass_db = bass_db;
+        self.treble_db = treble_db;
+        Ok(())
     }
 
     pub fn bass_db(&self) -> f32 {

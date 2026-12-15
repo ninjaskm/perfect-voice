@@ -23,7 +23,10 @@ impl Default for ChainSettings {
         Self {
             sample_rate: 48_000.0,
             high_pass_hz: 80.0,
-            gate_threshold_db: Some(-45.0),
+            // -50 dB, not -45: RNNoise runs before this chain and a
+            // quiet voice peaks lower after it; a gate that closes
+            // on soft speech is heard as the voice vanishing.
+            gate_threshold_db: Some(-50.0),
             bass_db: 0.0,
             treble_db: 0.0,
             gain_db: 0.0,
@@ -32,9 +35,9 @@ impl Default for ChainSettings {
     }
 }
 
-/// The v0.001 pipeline: high-pass -> gate -> tone EQ -> gain -> limiter.
-/// Echo cancellation and RNNoise noise removal will sit before the tone
-/// EQ when the Windows shell arrives (see PENDENCIAS.md).
+/// The voice pipeline after cleanup: high-pass -> gate -> tone EQ ->
+/// gain -> limiter. Echo cancellation and RNNoise sit before this
+/// chain in the shell pipeline (SPEC-003).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VoiceChain {
     high_pass: Biquad,
@@ -56,6 +59,16 @@ impl VoiceChain {
             gain: Gain::new(settings.gain_db)?,
             limiter: Limiter::new(settings.limiter_ceiling_db)?,
         })
+    }
+
+    /// Live gain change from the panel sliders, validated.
+    pub fn set_gain_db(&mut self, gain_db: f32) -> Result<(), DspError> {
+        self.gain.set_db(gain_db)
+    }
+
+    /// Live tone change from the panel sliders, validated.
+    pub fn set_tone_db(&mut self, bass_db: f32, treble_db: f32) -> Result<(), DspError> {
+        self.tone.set_db(bass_db, treble_db)
     }
 
     pub fn process(&mut self, samples: &mut [f32]) {

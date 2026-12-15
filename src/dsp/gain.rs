@@ -23,6 +23,14 @@ impl Gain {
         })
     }
 
+    /// Changes the gain live, validated the same way as construction.
+    pub fn set_db(&mut self, db: f32) -> Result<(), DspError> {
+        let db = check_range("gain_db", db, MIN_GAIN_DB, MAX_GAIN_DB)?;
+        self.db = db;
+        self.linear = 10f32.powf(db / 20.0);
+        Ok(())
+    }
+
     pub fn db(&self) -> f32 {
         self.db
     }

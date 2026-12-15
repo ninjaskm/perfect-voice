@@ -8,7 +8,13 @@
 pub mod cli;
 pub mod convert;
 pub mod device;
+pub mod icon;
 pub mod pipeline;
+pub mod settings;
+pub mod shared;
+pub mod watchdog;
 
+#[cfg(windows)]
+pub mod gui;
 #[cfg(windows)]
 pub mod windows;

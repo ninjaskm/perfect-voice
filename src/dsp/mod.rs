@@ -3,17 +3,21 @@
 
 pub mod biquad;
 pub mod chain;
+pub mod echo;
 pub mod error;
 pub mod gain;
 pub mod gate;
 pub mod limiter;
+pub mod suppress;
 pub mod tone;
 
 pub use chain::{ChainSettings, VoiceChain};
+pub use echo::{EchoCanceller, EchoMode};
 pub use error::DspError;
 pub use gain::Gain;
 pub use gate::NoiseGate;
 pub use limiter::Limiter;
+pub use suppress::SpeakerSuppressor;
 pub use tone::ToneEq;
 
 /// A non-finite sample must never reach the output: it becomes silence.

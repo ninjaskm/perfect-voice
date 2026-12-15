@@ -10,6 +10,9 @@ description = "Open-source virtual microphone for Discord and games, with extrem
 repository = "https://github.com/ninjaskm/perfect-voice"
 
 [dependencies]
+# RNNoise noise removal (decided in CONTEXTO.md): pure Rust port,
+# 48 kHz, 480-sample frames, same as the audio contract.
+nnnoiseless = "0.5"
 
 # Official Microsoft bindings for WASAPI/COM. Windows only: the pure
 # DSP core and shell logic build and test on any platform.
@@ -21,10 +24,21 @@ windows = { version = "0.58", features = [
     "Win32_Media_Multimedia",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
+    "Win32_Security",
     "Win32_System_Console",
+    "Win32_System_Threading",
     "Win32_System_Variant",
     "Win32_UI_Shell_PropertiesSystem",
 ] }
+# Visual panel (egui, decided in CONTEXTO.md) and tray icon.
+# Windows only: the pure logic builds and tests everywhere.
+eframe = { version = "0.32", default-features = false, features = ["default_fonts", "glow"] }
+tray-icon = "0.21"
+
+[target.'cfg(windows)'.build-dependencies]
+# Embeds the app icon into the .exe when the Windows resource
+# compiler is available; build.rs falls back gracefully without it.
+winresource = "0.1"
 
 [profile.release]
 opt-level = 3

@@ -103,6 +103,12 @@ impl Biquad {
         }))
     }
 
+    /// Adopts another section's coefficients, keeping the filter
+    /// state so live tone changes do not click.
+    pub fn retune(&mut self, other: &Biquad) {
+        self.coefficients = other.coefficients;
+    }
+
     pub fn process_sample(&mut self, sample: f32) -> f32 {
         let x = sanitize(sample);
         let c = self.coefficients;

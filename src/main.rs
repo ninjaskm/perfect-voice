@@ -1,6 +1,7 @@
-// Console entry point: parses the CLI, then lists devices or routes
-// the microphone through the voice chain into CABLE Input until
-// Ctrl+C. The tray UI is pending work (PENDENCIAS.md P4.1).
+// Entry point: no arguments opens the visual panel, --tray opens
+// it hidden in the tray already routing (start-with-Windows);
+// routing options keep the console behavior (route until Ctrl+C),
+// and --help/--version/--list-devices print and exit. SPEC-003.
 
 use perfect_voice::shell::cli::{self, Action, Options};
 use std::process::ExitCode;
@@ -35,6 +36,7 @@ fn run(options: &Options) -> Result<(), String> {
         }
         Action::ListDevices => list_devices(),
         Action::Run => route(options),
+        Action::Gui => gui(options.start_hidden),
     }
 }
 
@@ -46,6 +48,16 @@ fn list_devices() -> Result<(), String> {
 #[cfg(windows)]
 fn route(options: &Options) -> Result<(), String> {
     perfect_voice::shell::windows::route(options)
+}
+
+#[cfg(windows)]
+fn gui(start_hidden: bool) -> Result<(), String> {
+    perfect_voice::shell::gui::run_gui(start_hidden)
+}
+
+#[cfg(not(windows))]
+fn gui(_start_hidden: bool) -> Result<(), String> {
+    Err("the visual panel needs Windows; this build is not running on Windows".to_string())
 }
 
 #[cfg(not(windows))]

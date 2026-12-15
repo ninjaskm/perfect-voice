@@ -32,10 +32,21 @@ cd C:\Users\teteu\Desktop\perfect-voice; powershell -ExecutionPolicy Bypass -Fil
 cd C:\Users\teteu\Desktop\perfect-voice; powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1
 ```
 
-## Run (route microphone to CABLE Input until Ctrl+C)
+## Open the visual app (panel with sliders, echo and noise)
+
+Double-click `target\release\perfect-voice.exe`, or:
 
 ```powershell
-cd C:\Users\teteu\Desktop\perfect-voice; powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1 --gain-db 12
+C:\Users\teteu\Desktop\perfect-voice\target\release\perfect-voice.exe
+```
+
+Closing the window keeps it in the tray; Quit from the tray icon
+stops it. Settings are saved in `%APPDATA%\PerfectVoice\settings.txt`.
+
+## Run in the console (route microphone to CABLE Input until Ctrl+C)
+
+```powershell
+cd C:\Users\teteu\Desktop\perfect-voice; powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1 --gain-db 12 --echo --noise
 ```
 
 ## List audio devices
@@ -53,7 +64,7 @@ C:\Users\teteu\Desktop\perfect-voice\target\release\perfect-voice.exe --gain-db 
 Pick a specific microphone by name part (see --list-devices):
 
 ```powershell
-C:\Users\teteu\Desktop\perfect-voice\target\release\perfect-voice.exe --mic "Microphone" --gain-db 12 --treble-db 3
+C:\Users\teteu\Desktop\perfect-voice\target\release\perfect-voice.exe --mic "Microphone (Realtek" --gain-db 12 --treble-db 3 --echo --noise --reference "Speakers"
 ```
 
 In Discord or the game, pick **CABLE Output** as the microphone.

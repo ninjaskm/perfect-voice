@@ -105,10 +105,62 @@ pub fn select_device(devices: &[DeviceInfo], needle: Option<&str>) -> Result<usi
 
 /// True when no render endpoint looks like VB-CABLE, so the caller can
 /// show the install instructions instead of a generic not-found.
+/// Only meaningful after a successful enumeration; see `cable_state`.
 pub fn vb_cable_missing(render_devices: &[DeviceInfo]) -> bool {
     !render_devices
         .iter()
         .any(|d| d.name.to_lowercase().contains("cable input"))
+}
+
+/// What the panel may claim about VB-CABLE. A failed enumeration is
+/// `Unknown`, never `Missing`: the 2026-12-13 panel told the author
+/// to install a driver that was already installed because listing
+/// the devices had failed and the empty list looked like absence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CableState {
+    Present,
+    Missing,
+    Unknown,
+}
+
+pub fn cable_state(render_devices: &[DeviceInfo], enumerated: bool, routing: bool) -> CableState {
+    // Routing into CABLE Input is proof the cable exists, whatever
+    // an earlier enumeration said: the 2026-12-13 panel showed
+    // "not installed" above a green routing line. While routing,
+    // Missing is forbidden.
+    if routing {
+        CableState::Present
+    } else if !enumerated {
+        CableState::Unknown
+    } else if vb_cable_missing(render_devices) {
+        CableState::Missing
+    } else {
+        CableState::Present
+    }
+}
+
+/// How a `CoInitializeEx` result may be used on this thread.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ComInitAction {
+    /// S_OK or S_FALSE: COM is ready and this call must be balanced
+    /// by one `CoUninitialize`.
+    Balanced,
+    /// RPC_E_CHANGED_MODE: another library (the GUI toolkit) already
+    /// initialized COM on this thread in a different apartment mode.
+    /// COM is usable as-is, but this call must NOT be balanced.
+    Borrowed,
+    /// A real failure: do not touch COM on this thread.
+    Failed,
+}
+
+const RPC_E_CHANGED_MODE: i32 = 0x8001_0106u32 as i32;
+
+pub fn com_init_action(hresult: i32) -> ComInitAction {
+    match hresult {
+        0 | 1 => ComInitAction::Balanced, // S_OK, S_FALSE
+        RPC_E_CHANGED_MODE => ComInitAction::Borrowed,
+        _ => ComInitAction::Failed,
+    }
 }
 
 #[cfg(test)]
@@ -180,6 +232,34 @@ mod tests {
             select_device(&devices, None).unwrap_err(),
             SelectError::NoDefault { .. }
         ));
+    }
+
+    #[test]
+    fn failed_enumeration_is_unknown_never_missing() {
+        // Regression: empty list + failed enumeration showed
+        // "VB-CABLE is not installed" on a machine with it installed.
+        assert_eq!(cable_state(&[], false, false), CableState::Unknown);
+        assert_eq!(cable_state(&render(), false, false), CableState::Unknown);
+        assert_eq!(cable_state(&render(), true, false), CableState::Present);
+        assert_eq!(cable_state(&[], true, false), CableState::Missing);
+        // Regression: routing into CABLE Input while the panel
+        // still claimed VB-CABLE was not installed.
+        assert_eq!(cable_state(&[], true, true), CableState::Present);
+        assert_eq!(cable_state(&[], false, true), CableState::Present);
+    }
+
+    #[test]
+    fn com_init_results_are_classified() {
+        assert_eq!(com_init_action(0), ComInitAction::Balanced);
+        assert_eq!(com_init_action(1), ComInitAction::Balanced);
+        assert_eq!(
+            com_init_action(0x8001_0106u32 as i32),
+            ComInitAction::Borrowed
+        );
+        assert_eq!(
+            com_init_action(0x8000_4005u32 as i32),
+            ComInitAction::Failed
+        );
     }
 
     #[test]
