@@ -41,8 +41,8 @@ const RELEASE: f32 = 0.12;
 /// music alone still ducks to the same floor. The trade-off is
 /// more music leaking behind his voice while he talks.
 const VOICE_OVER_EASE_START_RATIO: f32 = 1.05;
-const VOICE_OVER_VOICE_RATIO: f32 = 1.7;
-const VOICE_OVER_DOUBLE_TALK_GAIN: f32 = 0.85;
+const VOICE_OVER_VOICE_RATIO: f32 = 1.4;
+const VOICE_OVER_DOUBLE_TALK_GAIN: f32 = 0.9;
 const VOICE_OVER_RELEASE: f32 = 0.25;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -139,7 +139,12 @@ impl SpeakerSuppressor {
             // Cap the learned coupling: above this the model would
             // expect more echo than the speakers can explain and
             // start treating the author's own voice as echo.
-            let observed = (microphone_rms / self.reference_envelope).clamp(0.02, 0.8);
+            // In voice-over mode cap the learned coupling lower:
+            // a ratio learned from loud music must not make the
+            // model expect so much echo that the author's voice
+            // counts as echo too (his report, 2026-12-15).
+            let cap = if self.voice_over_speakers { 0.4 } else { 0.8 };
+            let observed = (microphone_rms / self.reference_envelope).clamp(0.02, cap);
             let rate = if observed < self.echo_ratio {
                 0.05
             } else {

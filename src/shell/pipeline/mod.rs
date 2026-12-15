@@ -228,7 +228,18 @@ impl Pipeline {
                     .collect();
                 let mut cleaned = [0.0f32; FRAME_SAMPLES];
                 denoise.process_frame(&mut cleaned, &scaled);
-                let strength = self.live.noise_strength;
+                // With music loud in the speakers, RNNoise
+                // cannot tell the author's voice from the music
+                // and erases both. In voice-over mode, ease the
+                // strength down while the reference is loud so
+                // the voice survives; the echo canceller and
+                // suppressor handle the music itself.
+                let reference_rms = frame_rms(&reference);
+                let strength = if self.live.voice_over_speakers && reference_rms > 0.05 {
+                    self.live.noise_strength * 0.4
+                } else {
+                    self.live.noise_strength
+                };
                 let dry_rms = frame_rms(frame);
                 for (sample, wet) in frame.iter_mut().zip(cleaned.iter()) {
                     let wet = (wet / 32_767.0).clamp(-1.0, 1.0);

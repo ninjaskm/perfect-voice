@@ -103,10 +103,12 @@ impl EchoCanceller {
         let (factor, floor) = if self.voice_over_speakers {
             // Measured in test: at 0.9 the filter still adapted
             // under loud music and learned the voice away almost
-            // completely. Echo alone couples at well under 0.55
-            // of the reference in a normal room; above that the
-            // microphone must carry voice.
-            (0.55, 0.01)
+            // completely, and at 0.55 the author's voice over
+            // loud music was still inaudible (2026-12-15). Echo
+            // alone couples at well under 0.35 of the reference
+            // in a normal room; above that the microphone must
+            // carry voice, so adaptation freezes.
+            (0.35, 0.01)
         } else {
             (4.0, 0.05)
         };
