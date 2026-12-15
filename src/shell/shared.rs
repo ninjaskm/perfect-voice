@@ -17,6 +17,7 @@ pub struct LiveSettings {
     pub echo_enabled: bool,
     pub echo_mode: EchoMode,
     pub remove_speaker_audio: bool,
+    pub voice_over_speakers: bool,
     pub noise_enabled: bool,
     pub noise_strength: f32,
 }
@@ -30,6 +31,7 @@ impl From<&AppSettings> for LiveSettings {
             echo_enabled: settings.echo_enabled,
             echo_mode: settings.echo_mode,
             remove_speaker_audio: settings.remove_speaker_audio,
+            voice_over_speakers: settings.voice_over_speakers,
             noise_enabled: settings.noise_enabled,
             noise_strength: settings.noise_strength,
         }
@@ -52,6 +54,7 @@ pub struct SharedState {
     echo_enabled: AtomicBool,
     headphones_mode: AtomicBool,
     remove_speaker_audio: AtomicBool,
+    voice_over_speakers: AtomicBool,
     noise_enabled: AtomicBool,
     input_peak_db: AtomicU32,
     output_peak_db: AtomicU32,
@@ -78,6 +81,7 @@ impl SharedState {
             echo_enabled: AtomicBool::new(false),
             headphones_mode: AtomicBool::new(false),
             remove_speaker_audio: AtomicBool::new(false),
+            voice_over_speakers: AtomicBool::new(false),
             noise_enabled: AtomicBool::new(false),
             input_peak_db: AtomicU32::new((-120.0f32).to_bits()),
             output_peak_db: AtomicU32::new((-120.0f32).to_bits()),
@@ -162,6 +166,8 @@ impl SharedState {
             .store(live.echo_mode == EchoMode::Headphones, Ordering::Relaxed);
         self.remove_speaker_audio
             .store(live.remove_speaker_audio, Ordering::Relaxed);
+        self.voice_over_speakers
+            .store(live.voice_over_speakers, Ordering::Relaxed);
         self.noise_enabled
             .store(live.noise_enabled, Ordering::Relaxed);
     }
@@ -179,6 +185,7 @@ impl SharedState {
                 EchoMode::Speakers
             },
             remove_speaker_audio: self.remove_speaker_audio.load(Ordering::Relaxed),
+            voice_over_speakers: self.voice_over_speakers.load(Ordering::Relaxed),
             noise_enabled: self.noise_enabled.load(Ordering::Relaxed),
             noise_strength: load_f32(&self.noise_strength),
         }

@@ -22,6 +22,9 @@ pub struct AppSettings {
     /// Residual speaker-audio suppression switch ("Remove
     /// speaker audio" in the panel).
     pub remove_speaker_audio: bool,
+    /// Capture the author's voice even with speakers/music loud
+    /// ("Voice over loud speakers" in the panel).
+    pub voice_over_speakers: bool,
     pub noise_enabled: bool,
     /// RNNoise wet/dry blend, 0 (dry) to 1 (full removal).
     pub noise_strength: f32,
@@ -42,6 +45,7 @@ impl Default for AppSettings {
             echo_enabled: true,
             echo_mode: EchoMode::Speakers,
             remove_speaker_audio: true,
+            voice_over_speakers: true,
             noise_enabled: true,
             noise_strength: 0.8,
             auto_refresh: true,
@@ -61,6 +65,7 @@ pub struct Preset {
     pub echo_enabled: bool,
     pub echo_mode: EchoMode,
     pub remove_speaker_audio: bool,
+    pub voice_over_speakers: bool,
     pub noise_enabled: bool,
     pub noise_strength: f32,
 }
@@ -74,6 +79,7 @@ pub const PRESETS: [Preset; 3] = [
         echo_enabled: true,
         echo_mode: EchoMode::Speakers,
         remove_speaker_audio: true,
+        voice_over_speakers: true,
         noise_enabled: true,
         noise_strength: 0.7,
     },
@@ -87,6 +93,7 @@ pub const PRESETS: [Preset; 3] = [
         echo_enabled: true,
         echo_mode: EchoMode::Speakers,
         remove_speaker_audio: true,
+        voice_over_speakers: true,
         noise_enabled: true,
         noise_strength: 0.3,
     },
@@ -98,6 +105,7 @@ pub const PRESETS: [Preset; 3] = [
         echo_enabled: true,
         echo_mode: EchoMode::Speakers,
         remove_speaker_audio: true,
+        voice_over_speakers: true,
         noise_enabled: true,
         noise_strength: 0.9,
     },
@@ -111,6 +119,7 @@ impl AppSettings {
         self.echo_enabled = preset.echo_enabled;
         self.echo_mode = preset.echo_mode;
         self.remove_speaker_audio = preset.remove_speaker_audio;
+        self.voice_over_speakers = preset.voice_over_speakers;
         self.noise_enabled = preset.noise_enabled;
         self.noise_strength = preset.noise_strength;
     }
@@ -140,6 +149,7 @@ impl AppSettings {
              echo={}\n\
              echo_mode={}\n\
              remove_speaker_audio={}\n\
+             voice_over_speakers={}\n\
              noise={}\n\
              noise_strength={}\n\
              auto_refresh={}\n\
@@ -152,6 +162,7 @@ impl AppSettings {
             self.echo_enabled,
             echo_mode,
             self.remove_speaker_audio,
+            self.voice_over_speakers,
             self.noise_enabled,
             self.noise_strength,
             self.auto_refresh,
@@ -182,6 +193,7 @@ impl AppSettings {
                 "noise_strength" => settings.noise_strength = parse_number(key, value)?,
                 "echo" => settings.echo_enabled = parse_bool(key, value)?,
                 "remove_speaker_audio" => settings.remove_speaker_audio = parse_bool(key, value)?,
+                "voice_over_speakers" => settings.voice_over_speakers = parse_bool(key, value)?,
                 "noise" => settings.noise_enabled = parse_bool(key, value)?,
                 "auto_refresh" => settings.auto_refresh = parse_bool(key, value)?,
                 "start_with_windows" => settings.start_with_windows = parse_bool(key, value)?,
@@ -296,6 +308,7 @@ mod tests {
             echo_enabled: false,
             echo_mode: EchoMode::Headphones,
             remove_speaker_audio: false,
+            voice_over_speakers: false,
             noise_enabled: true,
             noise_strength: 0.65,
             auto_refresh: false,
@@ -344,6 +357,7 @@ mod tests {
         assert!(loud.echo_enabled);
         assert_eq!(loud.echo_mode, EchoMode::Speakers);
         assert!(loud.remove_speaker_audio);
+        assert!(loud.voice_over_speakers);
         assert!(loud.noise_enabled);
         assert_eq!(loud.noise_strength, 0.3);
     }
@@ -354,6 +368,7 @@ mod tests {
         assert!(!settings.start_with_windows);
         assert!(settings.auto_refresh);
         assert!(settings.remove_speaker_audio);
+        assert!(settings.voice_over_speakers);
         assert!(settings.validate().is_ok());
     }
 }

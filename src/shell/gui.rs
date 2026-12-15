@@ -616,6 +616,13 @@ impl eframe::App for Panel {
                 .changed();
             ui.label("Ducks the microphone while your speakers play, so friends do not hear them back.");
             changed |= ui
+                .checkbox(
+                    &mut self.settings.voice_over_speakers,
+                    "Voice over loud speakers",
+                )
+                .changed();
+            ui.label("Keeps capturing your voice with music loud in the speakers. Some music may leak behind your voice while you talk.");
+            changed |= ui
                 .checkbox(&mut self.settings.noise_enabled, "Noise removal (RNNoise)")
                 .changed();
             ui.add_enabled_ui(self.settings.noise_enabled, |ui| {

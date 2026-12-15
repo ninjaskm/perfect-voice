@@ -42,6 +42,11 @@ pub struct EchoCanceller {
     mode: EchoMode,
     /// Running reference power for the NLMS normalization.
     power: f32,
+    /// "Voice over loud speakers": freeze adaptation as soon as
+    /// the microphone carries more than the speakers alone can
+    /// explain, so loud music never teaches the filter to cancel
+    /// the author's voice along with the echo.
+    voice_over_speakers: bool,
 }
 
 impl EchoCanceller {
@@ -56,6 +61,7 @@ impl EchoCanceller {
             history: vec![0.0; taps],
             mode,
             power: 0.0,
+            voice_over_speakers: false,
         }
     }
 
@@ -65,6 +71,10 @@ impl EchoCanceller {
 
     pub fn mode(&self) -> EchoMode {
         self.mode
+    }
+
+    pub fn set_voice_over_speakers(&mut self, enabled: bool) {
+        self.voice_over_speakers = enabled;
     }
 
     /// Validates a step size override; kept for tests and tuning.
@@ -79,6 +89,28 @@ impl EchoCanceller {
     pub fn process(&mut self, microphone: &mut [f32], reference: &[f32]) {
         let step = self.mode.step_size();
         let taps = self.weights.len();
+        // Double-talk is judged per frame, not per sample: sample
+        // peaks of loud music cross any per-sample threshold even
+        // with the author silent. Echo alone reaches the mic at a
+        // fraction of the reference level (the room coupling), so
+        // a microphone frame near or above the reference level
+        // must carry the author's voice. The classic threshold
+        // (4x) never triggers under loud speakers, and the filter
+        // then learns the voice as echo; voice-over mode freezes
+        // adaptation far earlier.
+        let mic_rms = frame_rms(microphone);
+        let reference_rms = frame_rms(reference);
+        let (factor, floor) = if self.voice_over_speakers {
+            // Measured in test: at 0.9 the filter still adapted
+            // under loud music and learned the voice away almost
+            // completely. Echo alone couples at well under 0.55
+            // of the reference in a normal room; above that the
+            // microphone must carry voice.
+            (0.55, 0.01)
+        } else {
+            (4.0, 0.05)
+        };
+        let double_talk = mic_rms > factor * reference_rms + floor;
         for (index, sample) in microphone.iter_mut().enumerate() {
             let mic = sanitize(*sample);
             let reference_sample = reference.get(index).copied().map(sanitize).unwrap_or(0.0);
@@ -95,12 +127,9 @@ impl EchoCanceller {
             let error = mic - estimate;
             *sample = error;
 
-            // Double-talk protection: when the microphone is far
-            // louder than anything the reference could explain, the
-            // author is talking; freeze adaptation so his voice is
-            // not learned as echo.
+            // Freeze adaptation on double-talk frames so the
+            // author's voice is never learned as echo.
             let reference_level = self.power.sqrt();
-            let double_talk = mic.abs() > 4.0 * reference_level + 0.05;
             if double_talk || reference_level < 1e-5 {
                 continue;
             }
@@ -122,6 +151,21 @@ impl EchoCanceller {
             self.power = 0.0;
         }
     }
+}
+
+fn frame_rms(samples: &[f32]) -> f32 {
+    if samples.is_empty() {
+        return 0.0;
+    }
+    (samples
+        .iter()
+        .map(|s| {
+            let s = sanitize(*s);
+            s * s
+        })
+        .sum::<f32>()
+        / samples.len() as f32)
+        .sqrt()
 }
 
 #[cfg(test)]
@@ -208,6 +252,50 @@ mod tests {
         }
         let out_rms = rms(&microphone[24_000..]);
         assert!(out_rms > 0.2, "voice rms {out_rms}");
+    }
+
+    #[test]
+    fn voice_over_loud_music_is_not_learned_away() {
+        // Loud music in the speakers, author talking over it: the
+        // microphone carries strong delayed echo plus his voice.
+        // With voice-over mode the voice must survive adaptation;
+        // the music alone (first second) must still be cancelled.
+        let total = 48_000 * 2;
+        let mut seed = 13u32;
+        let reference: Vec<f32> = (0..total).map(|_| 0.5 * noise(&mut seed)).collect();
+        let voice = |i: usize| {
+            if i >= 48_000 {
+                0.3 * (2.0 * std::f32::consts::PI * 180.0 * i as f32 / 48_000.0).sin()
+            } else {
+                0.0
+            }
+        };
+        let mut microphone: Vec<f32> = (0..total)
+            .map(|i| {
+                let echo = if i >= 150 {
+                    0.35 * reference[i - 150]
+                } else {
+                    0.0
+                };
+                echo + voice(i)
+            })
+            .collect();
+        let voice_rms = rms(&(48_000..total).map(|i| voice(i)).collect::<Vec<f32>>());
+        let mut canceller = EchoCanceller::new(EchoMode::Speakers);
+        canceller.set_voice_over_speakers(true);
+        for frame in 0..total / 480 {
+            let start = frame * 480;
+            canceller.process(
+                &mut microphone[start..start + 480],
+                &reference[start..start + 480],
+            );
+        }
+        // Music-only second: echo cancelled well below its input.
+        let music_residual = rms(&microphone[24_000..48_000]);
+        assert!(music_residual < 0.05, "music residual {music_residual}");
+        // Voice-over second: most of the voice survives.
+        let out_rms = rms(&microphone[total - 24_000..]);
+        assert!(out_rms > voice_rms * 0.7, "voice {voice_rms} out {out_rms}");
     }
 
     #[test]

@@ -92,12 +92,16 @@ impl Pipeline {
             treble_db: live.treble_db,
             ..ChainSettings::default()
         };
+        let mut echo = EchoCanceller::new(live.echo_mode);
+        echo.set_voice_over_speakers(live.voice_over_speakers);
+        let mut suppressor = SpeakerSuppressor::new();
+        suppressor.set_voice_over_speakers(live.voice_over_speakers);
         Ok(Self {
             input_resampler: Resampler::new(capture_rate, CONTRACT_RATE)?,
             reference_resampler: Resampler::new(reference_rate, CONTRACT_RATE)?,
             output_resampler: Resampler::new(CONTRACT_RATE, render_rate)?,
-            echo: EchoCanceller::new(live.echo_mode),
-            suppressor: SpeakerSuppressor::new(),
+            echo,
+            suppressor,
             denoise: if live.noise_enabled {
                 Some(nnnoiseless::DenoiseState::new())
             } else {
@@ -132,6 +136,9 @@ impl Pipeline {
             }));
         }
         self.echo.set_mode(live.echo_mode);
+        self.echo.set_voice_over_speakers(live.voice_over_speakers);
+        self.suppressor
+            .set_voice_over_speakers(live.voice_over_speakers);
         if live.noise_enabled && self.denoise.is_none() {
             self.denoise = Some(nnnoiseless::DenoiseState::new());
         }
@@ -325,6 +332,7 @@ mod tests {
             echo_enabled: false,
             echo_mode: EchoMode::Speakers,
             remove_speaker_audio: false,
+            voice_over_speakers: false,
             noise_enabled: false,
             noise_strength: 0.8,
         }
@@ -524,6 +532,59 @@ mod tests {
             rms(&out[total - 24_000..])
         };
         assert!(run(true) < run(false) * 0.6);
+    }
+
+    #[test]
+    fn voice_over_loud_speakers_captures_voice_over_music() {
+        // Music loud in the speakers for a second, then the
+        // author talks over it at the Loud preset gain. With the
+        // function on, his voice must come through far stronger
+        // than with it off, where the ducking buries it.
+        let total = 48_000 * 2;
+        let mut seed = 29u32;
+        let reference: Vec<f32> = (0..total)
+            .map(|_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                0.5 * (((seed >> 9) as f32 / (1 << 23) as f32) - 1.0)
+            })
+            .collect();
+        let microphone: Vec<f32> = (0..total)
+            .map(|i| {
+                let echo = if i >= 150 {
+                    0.35 * reference[i - 150]
+                } else {
+                    0.0
+                };
+                let voice = if i >= 48_000 {
+                    0.18 * (2.0 * std::f32::consts::PI * 180.0 * i as f32 / 48_000.0).sin()
+                } else {
+                    0.0
+                };
+                echo + voice
+            })
+            .collect();
+        let rms = |samples: &[f32]| {
+            (samples.iter().map(|s| s * s).sum::<f32>() / samples.len() as f32).sqrt()
+        };
+        let run = |voice_over: bool| {
+            let mut settings = live(40.0);
+            settings.echo_enabled = true;
+            settings.remove_speaker_audio = true;
+            settings.voice_over_speakers = voice_over;
+            let mut pipeline = Pipeline::new(48_000, 48_000, 48_000, settings).unwrap();
+            let mut out = Vec::new();
+            for frame in 0..total / 480 {
+                let start = frame * 480;
+                pipeline.push_reference(&reference[start..start + 480]);
+                pipeline.push_capture(&microphone[start..start + 480]);
+                out.extend(pipeline.fill_render(480));
+            }
+            rms(&out[total - 24_000..])
+        };
+        let off = run(false);
+        let on = run(true);
+        assert!(on > off * 1.8, "voice over off {off} on {on}");
+        assert!(on > 0.15, "voice over output {on}");
     }
 
     #[test]

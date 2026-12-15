@@ -556,6 +556,7 @@ fn open_engine_streams(config: &EngineConfig) -> Result<EngineStreams, String> {
             echo_enabled: false,
             echo_mode: crate::dsp::EchoMode::Speakers,
             remove_speaker_audio: false,
+            voice_over_speakers: false,
             noise_enabled: false,
             noise_strength: 0.8,
         },

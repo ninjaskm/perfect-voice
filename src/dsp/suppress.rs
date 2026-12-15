@@ -33,6 +33,17 @@ const REFERENCE_RELEASE: f32 = 0.90;
 /// the friend's first syllable, smooth enough not to pump.
 const ATTACK: f32 = 0.55;
 const RELEASE: f32 = 0.12;
+/// "Voice over loud speakers" tuning: with music loud, the
+/// author's voice rarely reaches 3x the expected echo, so the
+/// classic curve kept him ducked near the floor. This curve
+/// eases almost as soon as the microphone exceeds the expected
+/// echo and lets his voice through nearly untouched, while
+/// music alone still ducks to the same floor. The trade-off is
+/// more music leaking behind his voice while he talks.
+const VOICE_OVER_EASE_START_RATIO: f32 = 1.05;
+const VOICE_OVER_VOICE_RATIO: f32 = 1.7;
+const VOICE_OVER_DOUBLE_TALK_GAIN: f32 = 0.85;
+const VOICE_OVER_RELEASE: f32 = 0.25;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SpeakerSuppressor {
@@ -42,6 +53,8 @@ pub struct SpeakerSuppressor {
     reference_envelope: f32,
     /// Learned echo-residue level as a fraction of the reference.
     echo_ratio: f32,
+    /// Capture the author's voice over loud speakers/music.
+    voice_over_speakers: bool,
 }
 
 impl Default for SpeakerSuppressor {
@@ -58,13 +71,20 @@ impl SpeakerSuppressor {
             // Starting guess for speaker-to-microphone coupling;
             // adapts to the real room within a second of speech.
             echo_ratio: 0.35,
+            voice_over_speakers: false,
         }
+    }
+
+    pub fn set_voice_over_speakers(&mut self, enabled: bool) {
+        self.voice_over_speakers = enabled;
     }
 
     /// Back to a clean state, used when the switch is turned off
     /// so turning it back on never starts mid-duck.
     pub fn reset(&mut self) {
+        let voice_over_speakers = self.voice_over_speakers;
         *self = Self::new();
+        self.voice_over_speakers = voice_over_speakers;
     }
 
     /// Current attenuation, linear (1.0 = untouched).
@@ -78,7 +98,12 @@ impl SpeakerSuppressor {
     /// attenuation ramps across the frame to avoid clicks.
     pub fn process(&mut self, frame: &mut [f32], microphone_rms: f32, reference: &[f32]) {
         let target = self.target_gain(microphone_rms, reference);
-        let step = if target < self.gain { ATTACK } else { RELEASE };
+        let release = if self.voice_over_speakers {
+            VOICE_OVER_RELEASE
+        } else {
+            RELEASE
+        };
+        let step = if target < self.gain { ATTACK } else { release };
         let start = self.gain;
         self.gain += step * (target - self.gain);
         if frame.is_empty() {
@@ -123,15 +148,23 @@ impl SpeakerSuppressor {
             self.echo_ratio += rate * (observed - self.echo_ratio);
         }
         let excess = microphone_rms / expected_echo.max(1e-4);
-        if excess <= EASE_START_RATIO {
+        let (ease_start, voice_ratio, double_talk_gain) = if self.voice_over_speakers {
+            (
+                VOICE_OVER_EASE_START_RATIO,
+                VOICE_OVER_VOICE_RATIO,
+                VOICE_OVER_DOUBLE_TALK_GAIN,
+            )
+        } else {
+            (EASE_START_RATIO, VOICE_RATIO, DOUBLE_TALK_GAIN)
+        };
+        if excess <= ease_start {
             FLOOR_GAIN
-        } else if excess >= VOICE_RATIO {
-            DOUBLE_TALK_GAIN
+        } else if excess >= voice_ratio {
+            double_talk_gain
         } else {
             // Smooth ease between full ducking and double-talk.
-            let t =
-                (excess.ln() - EASE_START_RATIO.ln()) / (VOICE_RATIO.ln() - EASE_START_RATIO.ln());
-            FLOOR_GAIN + (DOUBLE_TALK_GAIN - FLOOR_GAIN) * t
+            let t = (excess.ln() - ease_start.ln()) / (voice_ratio.ln() - ease_start.ln());
+            FLOOR_GAIN + (double_talk_gain - FLOOR_GAIN) * t
         }
     }
 }
@@ -233,6 +266,52 @@ mod tests {
             }
         }
         assert!(out_rms > in_rms * 0.35, "voice in {in_rms} out {out_rms}");
+    }
+
+    #[test]
+    fn voice_over_loud_music_is_captured_not_ducked() {
+        // Music loud in the speakers: echo residue is strong, so
+        // the author's voice only reaches about 1.6x the expected
+        // echo. The classic curve ducks that hard; voice-over
+        // mode must let most of it through, while music alone
+        // still ducks to the floor.
+        let run = |voice_over: bool, talking: bool| {
+            let mut suppressor = SpeakerSuppressor::new();
+            suppressor.set_voice_over_speakers(voice_over);
+            let mut seed = 41u32;
+            let mut in_rms = 0.0;
+            let mut out_rms = 0.0;
+            for frame_index in 0..150 {
+                let reference: Vec<f32> = (0..480).map(|_| 0.5 * noise(&mut seed)).collect();
+                let mut frame: Vec<f32> = (0..480)
+                    .map(|i| {
+                        let echo = 0.35 * reference[i];
+                        if talking && frame_index >= 50 {
+                            echo + 0.18
+                                * (2.0 * std::f32::consts::PI * 180.0 * i as f32 / 48_000.0).sin()
+                        } else {
+                            echo
+                        }
+                    })
+                    .collect();
+                let mic_rms = frame_rms(&frame);
+                suppressor.process(&mut frame, mic_rms, &reference);
+                if frame_index >= 100 {
+                    in_rms += mic_rms;
+                    out_rms += frame_rms(&frame);
+                }
+            }
+            out_rms / in_rms
+        };
+        let classic = run(false, true);
+        let voice_over = run(true, true);
+        assert!(
+            voice_over > 0.6,
+            "voice over music kept {voice_over} (classic {classic})"
+        );
+        assert!(voice_over > classic * 2.0, "classic {classic}");
+        let music_alone = run(true, false);
+        assert!(music_alone < 0.08, "music alone kept {music_alone}");
     }
 
     #[test]
