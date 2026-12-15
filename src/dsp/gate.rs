@@ -29,6 +29,16 @@ impl NoiseGate {
         })
     }
 
+    /// Live threshold change from the panel slider, validated.
+    /// Raising it mutes more background noise between words;
+    /// the author asked for it because Gain +40 with
+    /// compression lifts the room noise floor (2026-12-15).
+    pub fn set_threshold_db(&mut self, threshold_db: f32) -> Result<(), DspError> {
+        let threshold_db = check_range("gate_threshold_db", threshold_db, -60.0, 0.0)?;
+        self.threshold = 10f32.powf(threshold_db / 20.0);
+        Ok(())
+    }
+
     pub fn process_sample(&mut self, sample: f32) -> f32 {
         let x = sanitize(sample);
         let level = x.abs();
@@ -90,6 +100,18 @@ mod tests {
         gate.process(&mut samples);
         // After the short attack the voice passes almost unchanged.
         assert!(samples[4_799] > 0.49, "got {}", samples[4_799]);
+    }
+
+    #[test]
+    fn raising_threshold_mutes_background_between_words() {
+        let mut gate = NoiseGate::new(48_000.0, -50.0).unwrap();
+        gate.set_threshold_db(-35.0).unwrap();
+        // Background noise at -40 dBFS: passes a -50 gate,
+        // muted by a -35 gate.
+        let mut samples = vec![0.01; 4_800];
+        gate.process(&mut samples);
+        assert!(samples[4_799].abs() < 0.001, "got {}", samples[4_799]);
+        assert!(gate.set_threshold_db(1.0).is_err());
     }
 
     #[test]

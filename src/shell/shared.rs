@@ -12,6 +12,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LiveSettings {
     pub gain_db: f32,
+    pub compression: f32,
+    pub gate_threshold_db: f32,
     pub bass_db: f32,
     pub treble_db: f32,
     pub echo_enabled: bool,
@@ -22,10 +24,19 @@ pub struct LiveSettings {
     pub noise_strength: f32,
 }
 
+impl Default for LiveSettings {
+    /// Placeholder values before the panel publishes real ones.
+    fn default() -> Self {
+        Self::from(&AppSettings::default())
+    }
+}
+
 impl From<&AppSettings> for LiveSettings {
     fn from(settings: &AppSettings) -> Self {
         Self {
             gain_db: settings.gain_db,
+            compression: settings.compression,
+            gate_threshold_db: settings.gate_threshold_db,
             bass_db: settings.bass_db,
             treble_db: settings.treble_db,
             echo_enabled: settings.echo_enabled,
@@ -34,6 +45,36 @@ impl From<&AppSettings> for LiveSettings {
             voice_over_speakers: settings.voice_over_speakers,
             noise_enabled: settings.noise_enabled,
             noise_strength: settings.noise_strength,
+        }
+    }
+}
+
+/// Voice test phases, shared panel <-> audio thread. The test
+/// records the processed voice and plays it back through the
+/// speakers with the microphone muted inside the app, so the
+/// author hears exactly what his friend hears, with no acoustic
+/// feedback loop (the Discord mic test's failure mode).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VoiceTestPhase {
+    Idle,
+    Recording,
+    Playing,
+}
+
+impl VoiceTestPhase {
+    fn code(self) -> u32 {
+        match self {
+            VoiceTestPhase::Idle => 0,
+            VoiceTestPhase::Recording => 1,
+            VoiceTestPhase::Playing => 2,
+        }
+    }
+
+    fn from_code(code: u32) -> Self {
+        match code {
+            1 => VoiceTestPhase::Recording,
+            2 => VoiceTestPhase::Playing,
+            _ => VoiceTestPhase::Idle,
         }
     }
 }
@@ -48,6 +89,8 @@ fn load_f32(slot: &AtomicU32) -> f32 {
 
 pub struct SharedState {
     gain_db: AtomicU32,
+    compression: AtomicU32,
+    gate_threshold_db: AtomicU32,
     bass_db: AtomicU32,
     treble_db: AtomicU32,
     noise_strength: AtomicU32,
@@ -69,12 +112,18 @@ pub struct SharedState {
     seconds_since_refresh: AtomicU32,
     refresh_count: AtomicU32,
     last_refresh_reason: AtomicU32,
+    voice_test_requested: AtomicBool,
+    voice_test_cancel_requested: AtomicBool,
+    voice_test_phase: AtomicU32,
+    voice_test_seconds_left: AtomicU32,
 }
 
 impl SharedState {
     pub fn new(settings: &AppSettings) -> Self {
         let shared = Self {
             gain_db: AtomicU32::new(0),
+            compression: AtomicU32::new(0),
+            gate_threshold_db: AtomicU32::new((-50.0f32).to_bits()),
             bass_db: AtomicU32::new(0),
             treble_db: AtomicU32::new(0),
             noise_strength: AtomicU32::new(0),
@@ -95,6 +144,10 @@ impl SharedState {
             seconds_since_refresh: AtomicU32::new(0),
             refresh_count: AtomicU32::new(0),
             last_refresh_reason: AtomicU32::new(0),
+            voice_test_requested: AtomicBool::new(false),
+            voice_test_cancel_requested: AtomicBool::new(false),
+            voice_test_phase: AtomicU32::new(0),
+            voice_test_seconds_left: AtomicU32::new(0),
         };
         shared.apply_settings(settings);
         shared
@@ -115,6 +168,42 @@ impl SharedState {
     /// Panel side: ask the engine to refresh right now.
     pub fn request_refresh(&self) {
         self.refresh_requested.store(true, Ordering::Relaxed);
+    }
+
+    /// Panel side: start the voice test.
+    pub fn request_voice_test(&self) {
+        self.voice_test_requested.store(true, Ordering::Relaxed);
+    }
+
+    /// Panel side: cancel the voice test.
+    pub fn cancel_voice_test(&self) {
+        self.voice_test_cancel_requested
+            .store(true, Ordering::Relaxed);
+    }
+
+    /// Audio side: consume a pending voice-test start.
+    pub fn take_voice_test_request(&self) -> bool {
+        self.voice_test_requested.swap(false, Ordering::Relaxed)
+    }
+
+    /// Audio side: consume a pending voice-test cancel.
+    pub fn take_voice_test_cancel(&self) -> bool {
+        self.voice_test_cancel_requested
+            .swap(false, Ordering::Relaxed)
+    }
+
+    /// Audio side: publish the voice-test phase and countdown.
+    pub fn publish_voice_test(&self, phase: VoiceTestPhase, seconds_left: f32) {
+        self.voice_test_phase.store(phase.code(), Ordering::Relaxed);
+        store_f32(&self.voice_test_seconds_left, seconds_left.max(0.0));
+    }
+
+    /// Panel side: current voice-test phase and countdown.
+    pub fn voice_test(&self) -> (VoiceTestPhase, f32) {
+        (
+            VoiceTestPhase::from_code(self.voice_test_phase.load(Ordering::Relaxed)),
+            load_f32(&self.voice_test_seconds_left),
+        )
     }
 
     /// Audio side: consume a pending manual refresh request.
@@ -157,6 +246,8 @@ impl SharedState {
 
     pub fn apply_live(&self, live: &LiveSettings) {
         store_f32(&self.gain_db, live.gain_db);
+        store_f32(&self.compression, live.compression);
+        store_f32(&self.gate_threshold_db, live.gate_threshold_db);
         store_f32(&self.bass_db, live.bass_db);
         store_f32(&self.treble_db, live.treble_db);
         store_f32(&self.noise_strength, live.noise_strength);
@@ -176,6 +267,8 @@ impl SharedState {
     pub fn live(&self) -> LiveSettings {
         LiveSettings {
             gain_db: load_f32(&self.gain_db),
+            compression: load_f32(&self.compression),
+            gate_threshold_db: load_f32(&self.gate_threshold_db),
             bass_db: load_f32(&self.bass_db),
             treble_db: load_f32(&self.treble_db),
             echo_enabled: self.echo_enabled.load(Ordering::Relaxed),

@@ -15,6 +15,11 @@ pub struct AppSettings {
     /// `None` means Windows default output.
     pub reference: Option<String>,
     pub gain_db: f32,
+    /// Loudness compression amount, 0 (off) to 1 (strong).
+    pub compression: f32,
+    /// Noise-gate threshold in dBFS; higher mutes more
+    /// background noise between words.
+    pub gate_threshold_db: f32,
     pub bass_db: f32,
     pub treble_db: f32,
     pub echo_enabled: bool,
@@ -40,6 +45,8 @@ impl Default for AppSettings {
             mic: None,
             reference: None,
             gain_db: 12.0,
+            compression: 0.0,
+            gate_threshold_db: -50.0,
             bass_db: 0.0,
             treble_db: 0.0,
             echo_enabled: true,
@@ -60,6 +67,8 @@ impl Default for AppSettings {
 pub struct Preset {
     pub name: &'static str,
     pub gain_db: f32,
+    pub compression: f32,
+    pub gate_threshold_db: f32,
     pub bass_db: f32,
     pub treble_db: f32,
     pub echo_enabled: bool,
@@ -74,6 +83,8 @@ pub const PRESETS: [Preset; 3] = [
     Preset {
         name: "Natural",
         gain_db: 0.0,
+        compression: 0.0,
+        gate_threshold_db: -50.0,
         bass_db: 0.0,
         treble_db: 0.0,
         echo_enabled: true,
@@ -88,6 +99,8 @@ pub const PRESETS: [Preset; 3] = [
     Preset {
         name: "Loud",
         gain_db: 40.0,
+        compression: 0.85,
+        gate_threshold_db: -42.0,
         bass_db: 12.0,
         treble_db: 4.0,
         echo_enabled: true,
@@ -100,6 +113,8 @@ pub const PRESETS: [Preset; 3] = [
     Preset {
         name: "Clear",
         gain_db: 12.0,
+        compression: 0.4,
+        gate_threshold_db: -45.0,
         bass_db: -2.0,
         treble_db: 5.0,
         echo_enabled: true,
@@ -114,6 +129,8 @@ pub const PRESETS: [Preset; 3] = [
 impl AppSettings {
     pub fn apply_preset(&mut self, preset: &Preset) {
         self.gain_db = preset.gain_db;
+        self.compression = preset.compression;
+        self.gate_threshold_db = preset.gate_threshold_db;
         self.bass_db = preset.bass_db;
         self.treble_db = preset.treble_db;
         self.echo_enabled = preset.echo_enabled;
@@ -128,6 +145,8 @@ impl AppSettings {
     /// core and the CLI.
     pub fn validate(&self) -> Result<(), SettingsError> {
         check("gain_db", self.gain_db, MIN_GAIN_DB, MAX_GAIN_DB)?;
+        check("compression", self.compression, 0.0, 1.0)?;
+        check("gate_threshold_db", self.gate_threshold_db, -60.0, -20.0)?;
         check("bass_db", self.bass_db, -MAX_TONE_DB, MAX_TONE_DB)?;
         check("treble_db", self.treble_db, -MAX_TONE_DB, MAX_TONE_DB)?;
         check("noise_strength", self.noise_strength, 0.0, 1.0)?;
@@ -144,6 +163,8 @@ impl AppSettings {
              mic={}\n\
              reference={}\n\
              gain_db={}\n\
+             compression={}\n\
+             gate_threshold_db={}\n\
              bass_db={}\n\
              treble_db={}\n\
              echo={}\n\
@@ -157,6 +178,8 @@ impl AppSettings {
             self.mic.as_deref().unwrap_or(""),
             self.reference.as_deref().unwrap_or(""),
             self.gain_db,
+            self.compression,
+            self.gate_threshold_db,
             self.bass_db,
             self.treble_db,
             self.echo_enabled,
@@ -188,6 +211,8 @@ impl AppSettings {
                 "mic" => settings.mic = empty_to_none(value),
                 "reference" => settings.reference = empty_to_none(value),
                 "gain_db" => settings.gain_db = parse_number(key, value)?,
+                "compression" => settings.compression = parse_number(key, value)?,
+                "gate_threshold_db" => settings.gate_threshold_db = parse_number(key, value)?,
                 "bass_db" => settings.bass_db = parse_number(key, value)?,
                 "treble_db" => settings.treble_db = parse_number(key, value)?,
                 "noise_strength" => settings.noise_strength = parse_number(key, value)?,
@@ -303,6 +328,8 @@ mod tests {
             mic: Some("Microphone (Realtek(R) Audio)".to_string()),
             reference: Some("Speakers (Realtek(R) Audio)".to_string()),
             gain_db: 18.5,
+            compression: 0.7,
+            gate_threshold_db: -38.0,
             bass_db: -2.0,
             treble_db: 5.0,
             echo_enabled: false,
@@ -352,6 +379,7 @@ mod tests {
         // it needs his ear, not a guess.
         let loud = PRESETS.iter().find(|p| p.name == "Loud").unwrap();
         assert_eq!(loud.gain_db, 40.0);
+        assert_eq!(loud.compression, 0.85);
         assert_eq!(loud.bass_db, 12.0);
         assert_eq!(loud.treble_db, 4.0);
         assert!(loud.echo_enabled);

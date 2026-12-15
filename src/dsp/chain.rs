@@ -1,5 +1,5 @@
 use super::biquad::Biquad;
-use super::{DspError, Gain, Limiter, NoiseGate, ToneEq};
+use super::{Compressor, DspError, Gain, Limiter, NoiseGate, ToneEq};
 
 /// Everything the user can set on the voice chain. Validated as a whole
 /// when the chain is built: one bad value rejects the whole settings.
@@ -15,6 +15,8 @@ pub struct ChainSettings {
     /// Controllable gain, -12 to +40 dB. Applied after cleaning/tone so
     /// it does not amplify noise that earlier blocks could have removed.
     pub gain_db: f32,
+    /// Loudness compression amount, 0 (off) to 1 (strong).
+    pub compression: f32,
     pub limiter_ceiling_db: f32,
 }
 
@@ -30,6 +32,7 @@ impl Default for ChainSettings {
             bass_db: 0.0,
             treble_db: 0.0,
             gain_db: 0.0,
+            compression: 0.0,
             limiter_ceiling_db: -1.0,
         }
     }
@@ -44,6 +47,7 @@ pub struct VoiceChain {
     gate: Option<NoiseGate>,
     tone: ToneEq,
     gain: Gain,
+    compressor: Compressor,
     limiter: Limiter,
 }
 
@@ -57,6 +61,7 @@ impl VoiceChain {
             },
             tone: ToneEq::new(settings.sample_rate, settings.bass_db, settings.treble_db)?,
             gain: Gain::new(settings.gain_db)?,
+            compressor: Compressor::new(settings.sample_rate, settings.compression)?,
             limiter: Limiter::new(settings.limiter_ceiling_db)?,
         })
     }
@@ -71,6 +76,19 @@ impl VoiceChain {
         self.tone.set_db(bass_db, treble_db)
     }
 
+    /// Live noise-gate threshold change, validated.
+    pub fn set_gate_threshold_db(&mut self, threshold_db: f32) -> Result<(), DspError> {
+        match self.gate.as_mut() {
+            Some(gate) => gate.set_threshold_db(threshold_db),
+            None => Ok(()),
+        }
+    }
+
+    /// Live compression change from the panel slider, validated.
+    pub fn set_compression(&mut self, amount: f32) -> Result<(), DspError> {
+        self.compressor.set_amount(amount)
+    }
+
     pub fn process(&mut self, samples: &mut [f32]) {
         self.high_pass.process(samples);
         if let Some(gate) = self.gate.as_mut() {
@@ -78,6 +96,9 @@ impl VoiceChain {
         }
         self.tone.process(samples);
         self.gain.process(samples);
+        // Compressor after the gain, limiter last: peaks are
+        // tamed and the average raised before the ceiling.
+        self.compressor.process(samples);
         self.limiter.process(samples);
     }
 }

@@ -3,6 +3,7 @@
 
 pub mod biquad;
 pub mod chain;
+pub mod compressor;
 pub mod echo;
 pub mod error;
 pub mod gain;
@@ -12,6 +13,7 @@ pub mod suppress;
 pub mod tone;
 
 pub use chain::{ChainSettings, VoiceChain};
+pub use compressor::Compressor;
 pub use echo::{EchoCanceller, EchoMode};
 pub use error::DspError;
 pub use gain::Gain;
