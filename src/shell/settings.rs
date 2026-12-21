@@ -31,8 +31,13 @@ pub struct AppSettings {
     /// ("Voice over loud speakers" in the panel).
     pub voice_over_speakers: bool,
     pub noise_enabled: bool,
-    /// RNNoise wet/dry blend, 0 (dry) to 1 (full removal).
+    /// RNNoise wet/dry blend for low/mid band (background
+    /// noise), 0 (dry) to 1 (full removal).
     pub noise_strength: f32,
+    /// RNNoise wet/dry blend for the high band (hiss), split
+    /// from noise so each can be tuned alone (author,
+    /// 2026-12-15).
+    pub hiss_strength: f32,
     /// Restart the audio engine cleanly every 5 minutes (the
     /// author's request after his voice vanished mid-call).
     pub auto_refresh: bool,
@@ -55,6 +60,7 @@ impl Default for AppSettings {
             voice_over_speakers: true,
             noise_enabled: true,
             noise_strength: 0.8,
+            hiss_strength: 0.8,
             auto_refresh: true,
             start_with_windows: false,
         }
@@ -77,6 +83,7 @@ pub struct Preset {
     pub voice_over_speakers: bool,
     pub noise_enabled: bool,
     pub noise_strength: f32,
+    pub hiss_strength: f32,
 }
 
 pub const PRESETS: [Preset; 3] = [
@@ -93,6 +100,7 @@ pub const PRESETS: [Preset; 3] = [
         voice_over_speakers: true,
         noise_enabled: true,
         noise_strength: 0.7,
+        hiss_strength: 0.7,
     },
     // The author's ideal, found testing with a friend on
     // 2026-12-13: maximum gain stays clear with the limiter.
@@ -109,6 +117,7 @@ pub const PRESETS: [Preset; 3] = [
         voice_over_speakers: true,
         noise_enabled: true,
         noise_strength: 0.3,
+        hiss_strength: 0.3,
     },
     Preset {
         name: "Clear",
@@ -123,6 +132,7 @@ pub const PRESETS: [Preset; 3] = [
         voice_over_speakers: true,
         noise_enabled: true,
         noise_strength: 0.9,
+        hiss_strength: 0.9,
     },
 ];
 
@@ -139,6 +149,7 @@ impl AppSettings {
         self.voice_over_speakers = preset.voice_over_speakers;
         self.noise_enabled = preset.noise_enabled;
         self.noise_strength = preset.noise_strength;
+        self.hiss_strength = preset.hiss_strength;
     }
 
     /// Fail-fast validation of every field, same ranges as the DSP
@@ -150,6 +161,7 @@ impl AppSettings {
         check("bass_db", self.bass_db, -MAX_TONE_DB, MAX_TONE_DB)?;
         check("treble_db", self.treble_db, -MAX_TONE_DB, MAX_TONE_DB)?;
         check("noise_strength", self.noise_strength, 0.0, 1.0)?;
+        check("hiss_strength", self.hiss_strength, 0.0, 1.0)?;
         Ok(())
     }
 
@@ -173,6 +185,7 @@ impl AppSettings {
              voice_over_speakers={}\n\
              noise={}\n\
              noise_strength={}\n\
+             hiss_strength={}\n\
              auto_refresh={}\n\
              start_with_windows={}\n",
             self.mic.as_deref().unwrap_or(""),
@@ -188,6 +201,7 @@ impl AppSettings {
             self.voice_over_speakers,
             self.noise_enabled,
             self.noise_strength,
+            self.hiss_strength,
             self.auto_refresh,
             self.start_with_windows,
         )
@@ -216,6 +230,7 @@ impl AppSettings {
                 "bass_db" => settings.bass_db = parse_number(key, value)?,
                 "treble_db" => settings.treble_db = parse_number(key, value)?,
                 "noise_strength" => settings.noise_strength = parse_number(key, value)?,
+                "hiss_strength" => settings.hiss_strength = parse_number(key, value)?,
                 "echo" => settings.echo_enabled = parse_bool(key, value)?,
                 "remove_speaker_audio" => settings.remove_speaker_audio = parse_bool(key, value)?,
                 "voice_over_speakers" => settings.voice_over_speakers = parse_bool(key, value)?,
@@ -338,6 +353,7 @@ mod tests {
             voice_over_speakers: false,
             noise_enabled: true,
             noise_strength: 0.65,
+            hiss_strength: 0.65,
             auto_refresh: false,
             start_with_windows: true,
         };

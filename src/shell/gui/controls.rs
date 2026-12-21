@@ -18,8 +18,13 @@ impl Panel {
             }
         });
 
-        // Live sliders.
+        // Controls grouped by symptom, not by DSP name, so
+        // each problem maps to one section (author, 2026-12-15):
+        // volume, noise/hiss, clarity/muffled, distortion/echo.
         let mut changed = false;
+
+        ui.separator();
+        ui.strong("Volume — too quiet or too loud");
         changed |= ui
             .add(
                 egui::Slider::new(&mut self.settings.gain_db, -12.0..=40.0)
@@ -30,7 +35,24 @@ impl Panel {
         changed |= ui
             .add(egui::Slider::new(&mut self.settings.compression, 0.0..=1.0).text("Compression"))
             .changed();
-        ui.label("Raises the average voice level without distorting peaks. Pair high Gain with high Compression.");
+        ui.label("Low voice: raise Gain. Voice loud but uneven: raise Compression instead.");
+
+        ui.separator();
+        ui.strong("Noise and hiss — background sound");
+        changed |= ui
+            .checkbox(&mut self.settings.noise_enabled, "Noise removal (RNNoise)")
+            .changed();
+        ui.add_enabled_ui(self.settings.noise_enabled, |ui| {
+            changed |= ui
+                .add(
+                    egui::Slider::new(&mut self.settings.noise_strength, 0.0..=1.0)
+                        .text("Noise strength"),
+                )
+                .changed();
+        });
+        ui.label(
+            "Noise or hiss with your voice: raise it. Voice sounding eaten or dull: lower it.",
+        );
         changed |= ui
             .add(
                 egui::Slider::new(&mut self.settings.gate_threshold_db, -60.0..=-20.0)
@@ -38,24 +60,29 @@ impl Panel {
                     .suffix(" dB"),
             )
             .changed();
-        ui.label("Higher mutes more background noise between words. Too high cuts soft speech.");
-        changed |= ui
-            .add(
-                egui::Slider::new(&mut self.settings.bass_db, -12.0..=12.0)
-                    .text("Bass")
-                    .suffix(" dB"),
-            )
-            .changed();
+        ui.label("Noise between words: raise the gate. Words cutting off: lower it.");
+
+        ui.separator();
+        ui.strong("Clarity — muffled or harsh voice");
         changed |= ui
             .add(
                 egui::Slider::new(&mut self.settings.treble_db, -12.0..=12.0)
-                    .text("Treble")
+                    .text("Treble (clarity)")
                     .suffix(" dB"),
             )
             .changed();
+        ui.label("Muffled voice: raise Treble. Harsh or hissy voice: lower it.");
+        changed |= ui
+            .add(
+                egui::Slider::new(&mut self.settings.bass_db, -12.0..=12.0)
+                    .text("Bass (body)")
+                    .suffix(" dB"),
+            )
+            .changed();
+        ui.label("Thin voice: raise Bass. Boomy voice or music residue: lower it.");
 
         ui.separator();
-        // Cleanup toggles.
+        ui.strong("Distortion and echo — speakers leaking back");
         changed |= ui
             .checkbox(&mut self.settings.echo_enabled, "Echo cancellation")
             .changed();
@@ -88,19 +115,10 @@ impl Panel {
             )
             .changed();
         ui.label("Keeps capturing your voice with music loud in the speakers. Some music may leak behind your voice while you talk.");
-        changed |= ui
-            .checkbox(&mut self.settings.noise_enabled, "Noise removal (RNNoise)")
-            .changed();
-        ui.add_enabled_ui(self.settings.noise_enabled, |ui| {
-            changed |= ui
-                .add(
-                    egui::Slider::new(&mut self.settings.noise_strength, 0.0..=1.0)
-                        .text("Noise strength"),
-                )
-                .changed();
-        });
+        ui.label("Distorted voice at high volume: lower Gain, raise Compression.");
 
         ui.separator();
+        ui.strong("Stability — voice disappearing");
         // Auto-refresh: clean engine restart every 5 minutes,
         // plus the watchdog underneath it.
         changed |= ui

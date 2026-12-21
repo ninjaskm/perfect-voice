@@ -25,11 +25,18 @@ pub fn run_gui(start_hidden: bool) -> Result<(), String> {
             .with_inner_size([440.0, 800.0])
             .with_resizable(false)
             .with_visible(!start_hidden)
+            .with_active(!start_hidden)
             .with_icon(egui::IconData {
                 rgba: icon_rgba(64),
                 width: 64,
                 height: 64,
             }),
+        // eframe persists window settings by default and
+        // restores them over with_visible, so a boot launch
+        // reappeared on screen after restart (author,
+        // 2026-12-16). The panel size is fixed; nothing to
+        // persist.
+        persist_window: false,
         ..Default::default()
     };
     eframe::run_native(
@@ -92,6 +99,11 @@ impl Panel {
         // show the panel instead of starting invisible.
         if start_hidden && panel.tray.is_none() {
             show_panel(&ctx);
+        }
+        if start_hidden && panel.tray.is_some() {
+            // Belt and braces: even if the window was created
+            // visible, the boot launch ends hidden in the tray.
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }
         spawn_show_listener(ctx.clone(), panel._instance.show_event);
         // Re-applying keeps the boot entry pointing at this exe

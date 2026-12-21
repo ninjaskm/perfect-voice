@@ -14,6 +14,7 @@ fn live(gain_db: f32) -> LiveSettings {
         voice_over_speakers: false,
         noise_enabled: false,
         noise_strength: 0.8,
+        hiss_strength: 0.8,
     }
 }
 
@@ -337,4 +338,62 @@ fn remove_speaker_audio_switch_ducks_echo_after_gain() {
     let off = run(false);
     let on = run(true);
     assert!(on < off * 0.25, "switch off {off} on {on}");
+}
+
+#[test]
+fn aec3_removes_delayed_speaker_echo_and_keeps_voice() {
+    // Music through the speakers reaches the microphone delayed
+    // by 30 ms and attenuated; the author's voice (220 Hz) talks
+    // over it. AEC3 must remove most of the echo while the voice
+    // stays clearly audible (author, 2026-12-15: voice intact
+    // with music in the same room).
+    let mut settings = live(0.0);
+    settings.echo_enabled = true;
+    settings.voice_over_speakers = true;
+    let mut pipeline = Pipeline::new(48_000, 48_000, 48_000, settings).unwrap();
+    let total = 48_000 * 4;
+    let delay = 1_440; // 30 ms
+                       // Noise-like music: pure tones are periodic and defeat any
+                       // delay estimator, real music is not.
+    let mut state = 0x1234_5678u32;
+    let mut smoothed = 0.0f32;
+    let music: Vec<f32> = (0..total)
+        .map(|_| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let white = (state >> 9) as f32 / 8_388_608.0 - 1.0;
+            smoothed = smoothed * 0.7 + white * 0.3;
+            smoothed * 0.8
+        })
+        .collect();
+    let mic: Vec<f32> = (0..total)
+        .map(|i| {
+            let echo = if i >= delay {
+                music[i - delay] * 0.3
+            } else {
+                0.0
+            };
+            let voice = if i >= 48_000 * 2 {
+                0.2 * (2.0 * std::f32::consts::PI * 220.0 * i as f32 / 48_000.0).sin()
+            } else {
+                0.0
+            };
+            echo + voice
+        })
+        .collect();
+    let mut out = Vec::with_capacity(total);
+    for chunk in 0..(total / 480) {
+        let range = chunk * 480..(chunk + 1) * 480;
+        pipeline.push_reference(&music[range.clone()]);
+        pipeline.push_capture(&mic[range]);
+        out.extend(pipeline.fill_render(480));
+    }
+    let rms =
+        |slice: &[f32]| (slice.iter().map(|s| s * s).sum::<f32>() / slice.len() as f32).sqrt();
+    // Echo alone, after convergence: well below the 0.3-scaled
+    // echo that entered the microphone (RMS about 0.095).
+    let echo_only = rms(&out[48_000 + 24_000..48_000 * 2]);
+    assert!(echo_only < 0.03, "echo residue RMS {echo_only}");
+    // Voice over music: voice RMS alone is about 0.14.
+    let voice_over = rms(&out[48_000 * 3..]);
+    assert!(voice_over > 0.07, "voice over music RMS {voice_over}");
 }

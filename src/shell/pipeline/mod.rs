@@ -10,7 +10,9 @@
 
 use super::convert::{ConvertError, Resampler};
 use super::shared::LiveSettings;
-use crate::dsp::{ChainSettings, DspError, EchoCanceller, SpeakerSuppressor, VoiceChain};
+use crate::dsp::{ChainSettings, DspError, SpeakerSuppressor, VoiceChain};
+use sonora::config::EchoCanceller as Aec3Config;
+use sonora::{AudioProcessing, Config as ApmConfig, StreamConfig};
 use std::collections::VecDeque;
 use std::fmt;
 
@@ -21,12 +23,22 @@ pub const FRAME_SAMPLES: usize = 480;
 /// The render ring never holds more than half a second, so a stall
 /// can never turn into growing latency; oldest audio drops first.
 pub const MAX_RING_SECONDS: f32 = 0.5;
-/// Reference audio kept for alignment. Capped at 100 ms: the
-/// NLMS filter covers about 43 ms of room path, so a reference
-/// queue allowed to lag half a second would pair the microphone
-/// with speaker audio far outside the filter and cancellation
-/// would silently stop working. Oldest reference drops first.
+/// Reference audio kept for alignment. Capped at 100 ms so the
+/// reference paired with a microphone frame is never far from
+/// what the speakers just played; AEC3 estimates the exact
+/// delay itself. Oldest reference drops first.
 const MAX_REFERENCE_SAMPLES: usize = 4_800;
+
+/// Embedded personal music model weights (87 KB).
+static MUSIC_MODEL_BYTES: &[u8] = include_bytes!("weights-music.rnn");
+
+fn music_denoise_state() -> Option<Box<nnnoiseless::DenoiseState<'static>>> {
+    static MODEL: std::sync::OnceLock<Option<nnnoiseless::RnnModel>> = std::sync::OnceLock::new();
+    let model = MODEL.get_or_init(|| nnnoiseless::RnnModel::from_static_bytes(MUSIC_MODEL_BYTES));
+    model
+        .as_ref()
+        .map(|model| nnnoiseless::DenoiseState::with_model(model))
+}
 
 #[derive(Debug)]
 pub enum PipelineError {
@@ -61,9 +73,17 @@ pub struct Pipeline {
     input_resampler: Resampler,
     reference_resampler: Resampler,
     output_resampler: Resampler,
-    echo: EchoCanceller,
+    /// WebRTC AEC3 (sonora): delay estimation, partitioned
+    /// frequency-domain adaptive filter and residual echo
+    /// suppression, replacing the hand-rolled NLMS canceller.
+    apm: AudioProcessing,
     suppressor: SpeakerSuppressor,
     denoise: Option<Box<nnnoiseless::DenoiseState<'static>>>,
+    /// Personal RNNoise model trained on the author's music
+    /// (2026-12-15): removes 7-9 dB more speaker music in
+    /// pauses than the stock model on his songs. Personal
+    /// build only; not for distribution.
+    denoise_music: Option<Box<nnnoiseless::DenoiseState<'static>>>,
     chain: VoiceChain,
     live: LiveSettings,
     /// Contract-rate microphone samples waiting for a full frame.
@@ -100,18 +120,30 @@ impl Pipeline {
             treble_db: live.treble_db,
             ..ChainSettings::default()
         };
-        let mut echo = EchoCanceller::new(live.echo_mode);
-        echo.set_voice_over_speakers(live.voice_over_speakers);
+        let stream_config = StreamConfig::new(CONTRACT_RATE, 1);
+        let apm = AudioProcessing::builder()
+            .config(ApmConfig {
+                echo_canceller: Some(Aec3Config::default()),
+                ..Default::default()
+            })
+            .capture_config(stream_config)
+            .render_config(stream_config)
+            .build();
         let mut suppressor = SpeakerSuppressor::new();
         suppressor.set_voice_over_speakers(live.voice_over_speakers);
         Ok(Self {
             input_resampler: Resampler::new(capture_rate, CONTRACT_RATE)?,
             reference_resampler: Resampler::new(reference_rate, CONTRACT_RATE)?,
             output_resampler: Resampler::new(CONTRACT_RATE, render_rate)?,
-            echo,
+            apm,
             suppressor,
             denoise: if live.noise_enabled {
                 Some(nnnoiseless::DenoiseState::new())
+            } else {
+                None
+            },
+            denoise_music: if live.noise_enabled {
+                music_denoise_state()
             } else {
                 None
             },
@@ -147,15 +179,17 @@ impl Pipeline {
                 max: 1.0,
             }));
         }
-        self.echo.set_mode(live.echo_mode);
-        self.echo.set_voice_over_speakers(live.voice_over_speakers);
         self.suppressor
             .set_voice_over_speakers(live.voice_over_speakers);
         if live.noise_enabled && self.denoise.is_none() {
             self.denoise = Some(nnnoiseless::DenoiseState::new());
         }
+        if live.noise_enabled && self.denoise_music.is_none() {
+            self.denoise_music = music_denoise_state();
+        }
         if !live.noise_enabled {
             self.denoise = None;
+            self.denoise_music = None;
         }
         self.live = live;
         Ok(())
@@ -211,11 +245,40 @@ impl Pipeline {
             *slot = self.reference.pop_front().unwrap_or(0.0);
         }
         if self.live.echo_enabled {
-            self.echo.process(frame, &reference);
+            // AEC3: render first (what the speakers play), then
+            // capture (microphone with the echo removed). A
+            // processing error must never mute the voice: on
+            // error the raw frame passes through.
+            let mut render_out = [0.0f32; FRAME_SAMPLES];
+            let mut capture_out = [0.0f32; FRAME_SAMPLES];
+            let render_ok = self
+                .apm
+                .process_render_f32(&[&reference[..]], &mut [&mut render_out[..]])
+                .is_ok();
+            if render_ok
+                && self
+                    .apm
+                    .process_capture_f32(&[&frame[..]], &mut [&mut capture_out[..]])
+                    .is_ok()
+            {
+                frame.copy_from_slice(&capture_out);
+            }
         }
         if self.live.noise_enabled {
-            if let Some(denoise) = self.denoise.as_mut() {
+            // Voice over loud speakers uses the personal
+            // music-trained model; everything else keeps the
+            // stock RNNoise model.
+            let use_music_model = self.live.voice_over_speakers && self.denoise_music.is_some();
+            let denoise_state = if use_music_model {
+                self.denoise_music.as_mut()
+            } else {
+                self.denoise.as_mut()
+            };
+            if let Some(denoise) = denoise_state {
                 // RNNoise works in i16 scale at 48 kHz, 480 samples.
+                // DeepFilterNet3 was tried here on 2026-12-15 and
+                // muted the author: after AEC3 his voice level is
+                // too low for it and it treats voice as noise.
                 let scaled: Vec<f32> = frame
                     .iter()
                     .map(|s| {
@@ -228,42 +291,15 @@ impl Pipeline {
                     .collect();
                 let mut cleaned = [0.0f32; FRAME_SAMPLES];
                 denoise.process_frame(&mut cleaned, &scaled);
-                // With music loud in the speakers, RNNoise
-                // cannot tell the author's voice from the music
-                // and erases both. In voice-over mode, ease the
-                // strength down while the reference is loud so
-                // the voice survives; the echo canceller and
-                // suppressor handle the music itself.
-                let reference_rms = frame_rms(&reference);
-                let strength = if self.live.voice_over_speakers && reference_rms > 0.05 {
-                    self.live.noise_strength * 0.4
-                } else {
-                    self.live.noise_strength
-                };
-                let dry_rms = frame_rms(frame);
+                // Simple wet/dry blend, as in the first
+                // versions where the author's voice was clean.
+                // Adaptive easing, voice floor and band split
+                // were removed 2026-12-15: each layer added its
+                // own artifact and the stack became the noise.
+                let strength = self.live.noise_strength.clamp(0.0, 1.0);
                 for (sample, wet) in frame.iter_mut().zip(cleaned.iter()) {
                     let wet = (wet / 32_767.0).clamp(-1.0, 1.0);
                     *sample = *sample * (1.0 - strength) + wet * strength;
-                }
-                // Voice floor: at high strength RNNoise can decide
-                // a quiet voice is noise and erase it, which the
-                // friend hears as the voice vanishing or going
-                // quiet (author's report, 2026-12-13). When the
-                // dry frame clearly carries sound, the blend may
-                // never drop it below a third of its level.
-                let blended_rms = frame_rms(frame);
-                let floor_rms = dry_rms * 0.35;
-                if dry_rms > 0.003 && blended_rms < floor_rms {
-                    let scale = if blended_rms > 1e-6 {
-                        (floor_rms / blended_rms).min(8.0)
-                    } else {
-                        0.0
-                    };
-                    if scale > 1.0 {
-                        for sample in frame.iter_mut() {
-                            *sample = (*sample * scale).clamp(-1.0, 1.0);
-                        }
-                    }
                 }
             }
         }
@@ -277,7 +313,12 @@ impl Pipeline {
             / frame.len().max(1) as f32)
             .sqrt();
         self.chain.process(frame);
-        if self.live.remove_speaker_audio {
+        // In voice-over mode the suppressor stays out: it was a
+        // patch for the old NLMS canceller, and against AEC3's
+        // own residual suppression it only pumps and distorts
+        // the voice when the speakers are at maximum (author,
+        // 2026-12-15). AEC3 handles the residue itself.
+        if self.live.remove_speaker_audio && !self.live.voice_over_speakers {
             self.suppressor.process(frame, microphone_rms, &reference);
         } else {
             self.suppressor.reset();
@@ -357,18 +398,6 @@ impl Pipeline {
         self.reference_peak = 0.0;
         levels
     }
-}
-
-fn frame_rms(frame: &[f32]) -> f32 {
-    if frame.is_empty() {
-        return 0.0;
-    }
-    (frame
-        .iter()
-        .map(|s| if s.is_finite() { s * s } else { 0.0 })
-        .sum::<f32>()
-        / frame.len() as f32)
-        .sqrt()
 }
 
 fn peak_db(peak: f32) -> f32 {

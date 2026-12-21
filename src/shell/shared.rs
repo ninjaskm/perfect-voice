@@ -22,6 +22,7 @@ pub struct LiveSettings {
     pub voice_over_speakers: bool,
     pub noise_enabled: bool,
     pub noise_strength: f32,
+    pub hiss_strength: f32,
 }
 
 impl Default for LiveSettings {
@@ -45,6 +46,7 @@ impl From<&AppSettings> for LiveSettings {
             voice_over_speakers: settings.voice_over_speakers,
             noise_enabled: settings.noise_enabled,
             noise_strength: settings.noise_strength,
+            hiss_strength: settings.hiss_strength,
         }
     }
 }
@@ -94,6 +96,7 @@ pub struct SharedState {
     bass_db: AtomicU32,
     treble_db: AtomicU32,
     noise_strength: AtomicU32,
+    hiss_strength: AtomicU32,
     echo_enabled: AtomicBool,
     headphones_mode: AtomicBool,
     remove_speaker_audio: AtomicBool,
@@ -127,6 +130,7 @@ impl SharedState {
             bass_db: AtomicU32::new(0),
             treble_db: AtomicU32::new(0),
             noise_strength: AtomicU32::new(0),
+            hiss_strength: AtomicU32::new(0),
             echo_enabled: AtomicBool::new(false),
             headphones_mode: AtomicBool::new(false),
             remove_speaker_audio: AtomicBool::new(false),
@@ -251,6 +255,7 @@ impl SharedState {
         store_f32(&self.bass_db, live.bass_db);
         store_f32(&self.treble_db, live.treble_db);
         store_f32(&self.noise_strength, live.noise_strength);
+        store_f32(&self.hiss_strength, live.hiss_strength);
         self.echo_enabled
             .store(live.echo_enabled, Ordering::Relaxed);
         self.headphones_mode
@@ -281,6 +286,7 @@ impl SharedState {
             voice_over_speakers: self.voice_over_speakers.load(Ordering::Relaxed),
             noise_enabled: self.noise_enabled.load(Ordering::Relaxed),
             noise_strength: load_f32(&self.noise_strength),
+            hiss_strength: load_f32(&self.hiss_strength),
         }
     }
 
@@ -357,6 +363,7 @@ mod tests {
             remove_speaker_audio: false,
             noise_enabled: true,
             noise_strength: 0.35,
+            hiss_strength: 0.35,
             ..AppSettings::default()
         };
         let shared = SharedState::new(&settings);

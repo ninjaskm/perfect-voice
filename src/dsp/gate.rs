@@ -2,7 +2,7 @@ use super::{check_range, sanitize, DspError};
 
 /// Simple noise gate: below the threshold the mic fades to silence, so
 /// room noise does not get amplified by a very high gain setting.
-/// This is not noise removal (RNNoise is pending); it only mutes quiet
+/// This is not noise removal; it only mutes quiet
 /// moments between words.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NoiseGate {

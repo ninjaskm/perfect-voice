@@ -10,8 +10,11 @@ description = "Open-source virtual microphone for Discord and games, with extrem
 repository = "https://github.com/ninjaskm/perfect-voice"
 
 [dependencies]
-# RNNoise noise removal (decided in CONTEXTO.md): pure Rust port,
-# 48 kHz, 480-sample frames, same as the audio contract.
+# WebRTC AEC3 echo cancellation (sonora, pure-Rust port of the
+# WebRTC audio processing module, BSD-3-Clause). Replaces the
+# hand-rolled NLMS canceller, which diverged into a high-pitched
+# squeal and ate the voice over loud music (author, 2026-12-15).
+sonora = "0.3"
 nnnoiseless = "0.5"
 
 # Official Microsoft bindings for WASAPI/COM. Windows only: the pure
