@@ -1,7 +1,41 @@
 use super::*;
+use windows::Win32::UI::WindowsAndMessaging::{
+    BringWindowToTop, FindWindowW, IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+};
 
 pub(super) fn show_panel(ctx: &egui::Context) {
+    // Show the window directly with Win32 first. While the panel
+    // is hidden in the tray, eframe runs no frame for it, so a
+    // ViewportCommand::Visible(true) sent from this thread is
+    // queued for a frame that never comes and Open did nothing
+    // (author, 2026-12-21: right-click menu opened, Exit closed
+    // through the failsafe, Open never showed the panel). Once
+    // the window is visible again frames resume, and the egui
+    // commands below keep its own state in sync.
+    let title: Vec<u16> = "Perfect Voice"
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    // SAFETY: title is null-terminated and lives for the call;
+    // the returned handle is only used while it is valid here.
+    if let Ok(hwnd) = unsafe { FindWindowW(PCWSTR::null(), PCWSTR(title.as_ptr())) } {
+        // SAFETY: hwnd came from FindWindowW for our own panel.
+        unsafe {
+            let cmd = if IsIconic(hwnd).as_bool() {
+                SW_RESTORE
+            } else {
+                SW_SHOW
+            };
+            let _ = ShowWindow(hwnd, cmd);
+            // The tray click was the last input event, which is
+            // what lets this process set the foreground window
+            // (Microsoft Learn, SetForegroundWindow restrictions).
+            let _ = SetForegroundWindow(hwnd);
+            let _ = BringWindowToTop(hwnd);
+        }
+    }
     ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
     ctx.request_repaint();
 }
@@ -23,7 +57,7 @@ pub(super) fn spawn_tray_listener(
                 // Show first so the close is processed even from
                 // the hidden state, then close for real: the
                 // quit flag stops hide-to-tray from cancelling it.
-                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                show_panel(&ctx);
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 ctx.request_repaint();
                 // Failsafe: Exit must always exit. Settings are

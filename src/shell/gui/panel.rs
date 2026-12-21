@@ -158,6 +158,10 @@ impl Panel {
             }
         };
         match TrayIconBuilder::new()
+            // Left click opens the panel; the menu is right-click
+            // only. The tray-icon default shows the menu on left
+            // click too, swallowing the open the author expects.
+            .with_menu_on_left_click(false)
             .with_menu(Box::new(menu))
             .with_tooltip("Perfect Voice")
             .with_icon(icon)
