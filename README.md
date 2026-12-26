@@ -18,17 +18,33 @@ locally on your PC. No account, no cloud, no audio leaves the machine.
 
 ## Status
 
-Current state: **v0.002, WASAPI capture and VB-CABLE routing from the
-console** (default microphone through the voice chain into CABLE
-Input, with `--list-devices`, `--mic`, `--output`, `--gain-db`,
-`--bass-db` and `--treble-db`). Echo cancellation, noise removal and
-the tray interface do not exist yet. What is missing lives in
+Current state: **v0.002** - visual panel and tray icon, WASAPI capture
+and VB-CABLE routing, WebRTC AEC3 echo cancellation, RNNoise noise
+removal, noise gate, Bass/Treble tone, gain up to +40 dB, compressor,
+limiter, presets, saved settings and a built-in voice test. What is
+missing (the single installer is the big one) lives in
 [PENDENCIAS.md](PENDENCIAS.md); dated records live in
 [CHANGELOG.md](CHANGELOG.md).
+
+## Download
+
+Windows 10/11, 64-bit. No account, everything runs locally.
+
+1. Download `PerfectVoice-Setup-<version>.exe` from the
+   [latest release](https://github.com/ninjaskm/perfect-voice/releases/latest)
+   and open it. It is not code-signed yet, so Windows SmartScreen may
+   warn on first run: **More info -> Run anyway**.
+2. The installer checks for [VB-CABLE](https://vb-audio.com/Cable/)
+   (free, by VB-Audio), which creates the virtual microphone: Perfect
+   Voice sends your processed voice into **CABLE Input** and other
+   apps hear it from **CABLE Output**. If VB-CABLE is already
+   installed, it is kept exactly as it is.
+3. In Discord (or your game), pick **CABLE Output** as the microphone.
 
 ## Contents
 
 - [Status](#status)
+- [Download](#download)
 - [For AI](#for-ai)
 - [The central idea](#the-central-idea)
 - [How it will work](#how-it-will-work)
@@ -116,18 +132,21 @@ Summary of the entry commands (full list, with prerequisites and the
 author's real paths, in [Comandos.md](Comandos.md)):
 
 ```powershell
-cd C:\Users\teteu\Desktop\perfect-voice; powershell -ExecutionPolicy Bypass -File .\scripts\test.ps1
-cd C:\Users\teteu\Desktop\perfect-voice; powershell -ExecutionPolicy Bypass -File .\scripts\verify.ps1
-cd C:\Users\teteu\Desktop\perfect-voice; powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1
-cd C:\Users\teteu\Desktop\perfect-voice; powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1
+git clone https://github.com/ninjaskm/perfect-voice.git
+cd perfect-voice
+powershell -ExecutionPolicy Bypass -File .\scripts\test.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\verify.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1
 ```
 
 Run the built executable directly to list devices or route with gain
 (full list in [Comandos.md](Comandos.md)):
 
 ```powershell
-C:\Users\teteu\Desktop\perfect-voice\target\release\perfect-voice.exe --list-devices
-C:\Users\teteu\Desktop\perfect-voice\target\release\perfect-voice.exe --gain-db 12
+.\target\release\perfect-voice.exe --list-devices
+.\target\release\perfect-voice.exe --gain-db 12
+```
 
 Or with Cargo directly: `cargo test`, `cargo build --release`.
 
