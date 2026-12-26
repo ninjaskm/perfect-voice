@@ -37,7 +37,34 @@ fn main() {
     }
 
     println!("cargo:rustc-env=PERFECT_VOICE_VERSION={product}");
+    stage_music_model(Path::new(&manifest_dir));
     embed_icon(Path::new(&manifest_dir));
+}
+
+/// Stages the personal music model for `include_bytes!` in the
+/// pipeline. The model file is gitignored and never published
+/// (trained on the author's own songs), so a public clone and CI
+/// do not have it: stage an empty file instead, the pipeline then
+/// falls back to the stock RNNoise model. On the author's PC the
+/// real file is copied and embedded exactly as before.
+fn stage_music_model(manifest_dir: &Path) {
+    let source = manifest_dir
+        .join("src")
+        .join("shell")
+        .join("pipeline")
+        .join("weights-music.rnn");
+    println!("cargo:rerun-if-changed={}", source.display());
+    let out_dir = env::var("OUT_DIR").expect("OUT_DIR");
+    let staged = Path::new(&out_dir).join("weights-music.rnn");
+    if source.exists() {
+        fs::copy(&source, &staged).expect("copy personal music model to OUT_DIR");
+    } else {
+        fs::write(&staged, []).expect("write empty music model placeholder to OUT_DIR");
+        println!(
+            "cargo:warning=personal music model not found; \
+             building with the stock RNNoise model"
+        );
+    }
 }
 
 /// Embeds assets/perfect-voice.ico into the Windows executable.

@@ -29,8 +29,12 @@ pub const MAX_RING_SECONDS: f32 = 0.5;
 /// delay itself. Oldest reference drops first.
 const MAX_REFERENCE_SAMPLES: usize = 4_800;
 
-/// Embedded personal music model weights (87 KB).
-static MUSIC_MODEL_BYTES: &[u8] = include_bytes!("weights-music.rnn");
+/// Embedded personal music model weights (87 KB), staged by
+/// build.rs into OUT_DIR. The model file itself is gitignored and
+/// never published; without it the staged bytes are empty, the
+/// model below is None and voice-over mode falls back to the
+/// stock RNNoise model, so public clones and CI still compile.
+static MUSIC_MODEL_BYTES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/weights-music.rnn"));
 
 fn music_denoise_state() -> Option<Box<nnnoiseless::DenoiseState<'static>>> {
     static MODEL: std::sync::OnceLock<Option<nnnoiseless::RnnModel>> = std::sync::OnceLock::new();
