@@ -45,9 +45,8 @@ Windows 10/11, 64-bit. No account, everything runs locally.
 
 - [Status](#status)
 - [Download](#download)
-- [For AI](#for-ai)
 - [The central idea](#the-central-idea)
-- [How it will work](#how-it-will-work)
+- [How it works](#how-it-works)
 - [Build and test](#build-and-test)
 - [Repository map](#repository-map)
 - [Glossary](#glossary)
@@ -56,28 +55,6 @@ Windows 10/11, 64-bit. No account, everything runs locally.
 - [Privacy](#privacy)
 - [Version](#version)
 - [License](#license)
-
-## For AI
-
-Reading order: this README, then [CONTEXTO.md](CONTEXTO.md) (stable
-rules and decisions), then [PENDENCIAS.md](PENDENCIAS.md) (open work),
-then [CHANGELOG.md](CHANGELOG.md) (dated records) and the specs in
-`docs/specs/`.
-
-Permanent prohibitions, summarized (full rules in CONTEXTO.md §8):
-
-- Never open or commit `.env`, keystores, `.jks`, service accounts or
-  personal data.
-- Never redistribute the VB-CABLE driver binary without VB-Audio's
-  written permission for VB-CABLE.
-- Never announce as ready what is not implemented and verified.
-
-Commands for the author go in complete, ready-to-paste PowerShell blocks
-with real values; the full list is in [Comandos.md](Comandos.md).
-
-If documents conflict, the most recently measured fact wins: warn the
-author and fix the stale text in the same task, or record the fix as a
-pending item. Full conflict rule in CONTEXTO.md §2.
 
 ## The central idea
 
@@ -91,7 +68,7 @@ still quiet and separable, shapes the tone, and only then applies the
 controllable gain, with a limiter as the last block so the output never
 clips. Detail and contract in CONTEXTO.md §5.
 
-## How it will work
+## How it works
 
 ```text
 Real microphone
@@ -112,15 +89,9 @@ VB-Audio instead of shipping its own driver. You install VB-CABLE once;
 Perfect Voice sends processed audio into **CABLE Input**, and apps hear it
 from **CABLE Output**.
 
-The goal is a single-install experience: one installer for Perfect Voice
-that also sets up VB-CABLE. If VB-CABLE is missing, it will prompt you,
-download it from the official VB-Audio source, verify it, and launch its
-installer visibly with attribution and a donation notice. If VB-CABLE is
-already installed, it will offer **Keep existing** (default) or
-**Update/reinstall**; it will never force an update on a working setup.
-The VB-CABLE driver binary is not bundled: that would need VB-Audio's
-written permission/distributor terms for VB-CABLE, so the official-source
-download is the decided route. Full installer flow in CONTEXTO.md §4.
+The installer checks for VB-CABLE and keeps an existing install
+exactly as it is. The VB-CABLE driver is never bundled with Perfect
+Voice; it always comes from VB-Audio's official source.
 
 ## Build and test
 
@@ -128,8 +99,7 @@ Requirements: [Rust](https://rustup.rs/) stable with the MSVC toolchain,
 plus Visual Studio Build Tools with the C++ workload (without its
 `link.exe`, `cargo test` fails on Windows).
 
-Summary of the entry commands (full list, with prerequisites and the
-author's real paths, in [Comandos.md](Comandos.md)):
+Entry commands:
 
 ```powershell
 git clone https://github.com/ninjaskm/perfect-voice.git
@@ -140,8 +110,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1
 powershell -ExecutionPolicy Bypass -File .\scripts\run.ps1
 ```
 
-Run the built executable directly to list devices or route with gain
-(full list in [Comandos.md](Comandos.md)):
+Run the built executable directly to list devices or route with gain:
 
 ```powershell
 .\target\release\perfect-voice.exe --list-devices
@@ -152,36 +121,17 @@ Or with Cargo directly: `cargo test`, `cargo build --release`.
 
 ## Repository map
 
-Access levels: **free** = open anytime; **on task** = open only when the
-task needs it; **never** = never open or commit.
-
-- `README.md` — this entry point. Free.
-- `CONTEXTO.md` — stable rules, decisions, architecture and contracts.
-  Free, read by section.
-- `PENDENCIAS.md` — open work only, with acceptance criteria. Free.
-- `CHANGELOG.md` — dated records, newest first. Free, read by its quick
-  index.
-- `HISTORY.md` — archive of old changelog entries. On task.
-- `AGENTS.md` — repository rules for any agent. Free.
-- `Comandos.md` — complete ready-to-paste commands. Free.
-- `VERSION` — single source of the product version. Free.
-- `Cargo.toml`, `Cargo.lock`, `build.rs` — Cargo package and the version
-  mapping check. On task.
-- `LICENSE` — MIT license. Free.
-- `src/` — Rust code. `src/dsp/` is the pure DSP core (high-pass, gate,
-  tone EQ, gain, limiter); `src/shell/` is the CLI, device selection,
-  format conversion and the Windows WASAPI routing loop;
-  `src/lib.rs` and `src/main.rs` wire them together. On task.
-- `scripts/` — PowerShell and shell build/test/verify/run scripts,
-  fail-fast with a final OK line. On task.
-- `docs/specs/` — one spec per module/feature (`SPEC-001-<slug>.md`).
-  On task.
-- `.github/workflows/` — CI on `windows-latest`. On task.
-- `.gitignore`, `.gitattributes`, `.editorconfig` — repository settings;
-  `.gitignore` covers only secrets and generated files. On task.
-- `target/` — generated build output, outside Git. Never commit.
-- `.env`, keystores, `.jks`, service accounts, personal data — never
-  open, never commit, wherever they appear.
+- `src/dsp/` — pure DSP core: gain, tone EQ, gate, compressor,
+  limiter, echo and noise stages. No UI, no operating system.
+- `src/shell/` — Windows shell: WASAPI capture/render, device
+  selection, the routing pipeline, panel and tray.
+- `installer/` — Inno Setup script for the Windows installer.
+- `scripts/` — build, test, verify, run and installer scripts.
+- `docs/specs/` — per-module specifications.
+- `.github/workflows/` — CI and release automation.
+- `CONTEXTO.md`, `PENDENCIAS.md`, `CHANGELOG.md` — project decisions,
+  open work and dated records (in Portuguese/English mix, kept as the
+  project's working notes).
 
 ## Glossary
 
@@ -197,46 +147,35 @@ task needs it; **never** = never open or commit.
   microphone, so they hear themselves. It is not room reverb.
 - **Reference** — the loopback signal of what the chosen speakers or
   headphones are playing; echo cancellation subtracts it from the mic.
-- **Version** — the product version in `VERSION` (`0.001`, rising by
-  `0.001` per delivery). Cargo's `0.0.1` is only the semver mapping of
-  the same version, not a second version.
+- **Version** — the product version in `VERSION` (currently `0.002`).
+  Cargo's `0.0.2` is only the semver mapping of the same version, not a
+  second version.
 
 ## Documentation
 
-- `README.md` (this file) — overview, status in one phrase, entry path.
-- `CONTEXTO.md` — stable rules, decisions, architecture, contracts,
-  commands and frequent problems.
-- `PENDENCIAS.md` — open work only, grouped, each item with owner and
-  acceptance criterion.
-- `CHANGELOG.md` — dated records of what was done, measured or decided.
-- `HISTORY.md` — archived old changelog entries, indexed by subject.
-- `docs/specs/` — per-module specifications; only an approved spec
-  authorizes implementing that module.
-- `AGENTS.md` — repository rules for agents; `Comandos.md` — commands.
+- `CONTEXTO.md` — stable rules, decisions and architecture.
+- `PENDENCIAS.md` — open work, with acceptance criteria.
+- `CHANGELOG.md` — dated records of what was done and decided.
+- `docs/specs/` — per-module specifications.
 
 ## Limitations
 
-v0.002 routes the microphone through the voice chain into CABLE Input
-from the console; echo cancellation, noise removal, tray UI and the
-installer do not exist yet and are tracked in
-[PENDENCIAS.md](PENDENCIAS.md). Device disappearance stops routing
-with a clear error instead of reconnecting automatically.
-Windows only. VB-CABLE is a separate VB-Audio product with its own
-license and donation model.
+Windows 10/11 64-bit only, and VB-CABLE (a separate VB-Audio product
+with its own license and donation model) is required for the virtual
+microphone. The installer is not code-signed yet, so SmartScreen may
+warn on first run. Open work is tracked in
+[PENDENCIAS.md](PENDENCIAS.md).
 
 ## Privacy
 
 Everything runs locally: no account, no cloud, no audio leaves the
-machine. This is a design rule recorded in CONTEXTO.md §3, not a
-marketing claim; any future feature that would send audio or data out
-needs the author's explicit decision first.
+machine.
 
 ## Version
 
 The product version lives in the [VERSION](VERSION) file (currently
-`0.002`) and rises by `0.001` per delivery. Cargo needs semver, so
-`0.002` maps to Cargo `0.0.2`; `build.rs` and `scripts/verify.*` fail if
-they ever disagree. Full rule in CONTEXTO.md §6.
+`0.002`). Cargo needs semver, so `0.002` maps to Cargo `0.0.2`;
+`build.rs` fails the build if they ever disagree.
 
 ## License
 
