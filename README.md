@@ -18,11 +18,11 @@ locally on your PC. No account, no cloud, no audio leaves the machine.
 
 ## Status
 
-Current state: **v0.002** - visual panel and tray icon, WASAPI capture
+Current state: **v0.003** - visual panel and tray icon, WASAPI capture
 and VB-CABLE routing, WebRTC AEC3 echo cancellation, RNNoise noise
 removal, noise gate, Bass/Treble tone, gain up to +40 dB, compressor,
 limiter, presets, saved settings and a built-in voice test. What is
-missing (the single installer is the big one) lives in
+still open lives in
 [PENDENCIAS.md](PENDENCIAS.md); dated records live in
 [CHANGELOG.md](CHANGELOG.md).
 
@@ -30,16 +30,29 @@ missing (the single installer is the big one) lives in
 
 Windows 10/11, 64-bit. No account, everything runs locally.
 
-1. Download `PerfectVoice-Setup-<version>.exe` from the
+1. Open the
    [latest release](https://github.com/ninjaskm/perfect-voice/releases/latest)
-   and open it. It is not code-signed yet, so Windows SmartScreen may
-   warn on first run: **More info -> Run anyway**.
-2. The installer checks for [VB-CABLE](https://vb-audio.com/Cable/)
-   (free, by VB-Audio), which creates the virtual microphone: Perfect
-   Voice sends your processed voice into **CABLE Input** and other
-   apps hear it from **CABLE Output**. If VB-CABLE is already
-   installed, it is kept exactly as it is.
-3. In Discord (or your game), pick **CABLE Output** as the microphone.
+   and download `PerfectVoice-Setup-<version>.exe` from its assets.
+2. Open the downloaded Setup. It is not code-signed yet, so Windows
+   SmartScreen may warn on first run: **More info -> Run anyway**.
+3. The installer checks for [VB-CABLE](https://vb-audio.com/Cable/)
+   by VB-Audio, which creates the virtual microphone: Perfect Voice
+   sends your processed voice into **CABLE Input** and other apps
+   hear it from **CABLE Output**.
+   - Already installed: keep it (the default) and continue.
+   - Not installed: leave **Download and install VB-CABLE now**
+     selected and continue. The installer downloads VB-CABLE from
+     the official VB-Audio source, verifies it, and opens the
+     official VB-CABLE setup: accept the Windows administrator
+     prompt and click **Install Driver** there. VB-CABLE is
+     donationware; if it helps you, consider donating to VB-Audio.
+4. If VB-CABLE was just installed, restart Windows when the
+   installer asks. Perfect Voice opens by itself once after that
+   restart; pick your real microphone there and use **Test my
+   voice**.
+5. In Discord (or your game), pick **CABLE Output** as the
+   microphone. That is the processed voice; picking your real
+   microphone there bypasses Perfect Voice.
 
 ## Contents
 
@@ -147,8 +160,8 @@ Or with Cargo directly: `cargo test`, `cargo build --release`.
   microphone, so they hear themselves. It is not room reverb.
 - **Reference** — the loopback signal of what the chosen speakers or
   headphones are playing; echo cancellation subtracts it from the mic.
-- **Version** — the product version in `VERSION` (currently `0.002`).
-  Cargo's `0.0.2` is only the semver mapping of the same version, not a
+- **Version** — the product version in `VERSION` (currently `0.003`).
+  Cargo's `0.0.3` is only the semver mapping of the same version, not a
   second version.
 
 ## Documentation
@@ -174,7 +187,7 @@ machine.
 ## Version
 
 The product version lives in the [VERSION](VERSION) file (currently
-`0.002`). Cargo needs semver, so `0.002` maps to Cargo `0.0.2`;
+`0.003`). Cargo needs semver, so `0.003` maps to Cargo `0.0.3`;
 `build.rs` fails the build if they ever disagree.
 
 ## License

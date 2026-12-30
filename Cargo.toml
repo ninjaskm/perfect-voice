@@ -1,9 +1,9 @@
 [package]
 name = "perfect-voice"
 # Cargo requires semver without leading zeroes, so the product version in
-# VERSION (0.002) maps to Cargo 0.0.2. build.rs and scripts/verify.* fail
+# VERSION (0.003) maps to Cargo 0.0.3. build.rs and scripts/verify.* fail
 # the build if the two ever disagree. See CONTEXTO.md "Version mapping".
-version = "0.0.2"
+version = "0.0.3"
 edition = "2021"
 license = "MIT"
 description = "Open-source virtual microphone for Discord and games, with extreme controllable gain, noise removal, echo cancellation and voice tone control"

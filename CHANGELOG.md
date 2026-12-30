@@ -38,12 +38,40 @@ Product version lives in the `VERSION` file.
 
 ## Quick index
 
+- `2026-12-29-v0.003-installer-vb-cable-download` — 29/12/2026 —
+  v0.003 installer downloads VB-CABLE from the official VB-Audio
+  source when missing (P6.1 slice 2) and first public release.
+
 - `2026-12-13-v0.002-wasapi-routing` — 13/12/2026 — v0.002 WASAPI
   capture and VB-CABLE routing (SPEC-002), console CLI, P1.1 awaiting
   the author's real-machine validation.
 - `2026-12-13-v0.001-dsp-core` — 13/12/2026 — v0.001 DSP core, project
   skeleton, installer decisions and documents redone with the author's
   skills, all in English.
+
+## 29/12/2026 — v0.003: installer VB-CABLE download and first release
+
+`2026-12-29-v0.003-installer-vb-cable-download` — P6.1 slice 2:
+the installer now completes the VB-CABLE flow instead of only
+detecting it, and the release workflow publishes the Setup.
+
+- [done] Installer: VB-CABLE present keeps the existing install by
+  default with reinstall as an option; missing downloads the
+  official VB-Audio Pack 46, verifies its SHA-256 (measured on the
+  file served by download.vb-audio.com on 2026-12-29), extracts it
+  and opens the official VB-CABLE setup visibly as administrator.
+  No internet or hash mismatch deletes the download, runs nothing,
+  and offers retry or continuing without VB-CABLE. After a driver
+  install the wizard asks for the Windows restart and Perfect
+  Voice opens by itself exactly once after it (RunOnce).
+- [done] README and release notes carry the full download
+  directions: Setup asset, SmartScreen, VB-CABLE step, restart,
+  CABLE Output in Discord/game.
+- [unverified] The missing-VB-CABLE install path on a real Windows
+  machine without VB-CABLE (VM/Windows Sandbox proof still open in
+  P6.1); CI proves the installer compiles, not the driver flow.
+- [done] Version bumped to 0.003 (Cargo 0.0.3) across VERSION,
+  Cargo.toml, README and this entry.
 
 ## 13/12/2026 — v0.002: WASAPI capture and VB-CABLE routing
 

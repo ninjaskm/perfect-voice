@@ -1,6 +1,7 @@
 name: Release
 
-# Pushing a version tag (v0.002) builds the Windows installer in CI
+# Pushing a version tag, or bumping VERSION on main, builds the
+# Windows installer in CI
 # and publishes it as a GitHub Release. The exe is always built
 # here, never uploaded from the author's PC: his local build embeds
 # a personal music model that must not be distributed.
@@ -8,6 +9,10 @@ on:
   push:
     tags:
       - "v*"
+    branches:
+      - main
+    paths:
+      - VERSION
 
 permissions:
   contents: write
@@ -23,7 +28,8 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content VERSION -Raw).Trim()
-          if ($env:GITHUB_REF_NAME -ne "v$version") {
+          if (($env:GITHUB_REF_TYPE -eq 'tag') -and
+              ($env:GITHUB_REF_NAME -ne "v$version")) {
             throw "tag $env:GITHUB_REF_NAME does not match VERSION $version"
           }
           if (Test-Path 'src\shell\pipeline\weights-music.rnn') {
@@ -67,21 +73,38 @@ jobs:
           $notes = @"
           ## Download
 
-          Windows 10/11, 64-bit. Download ``$name.exe`` and open it.
-          It is not code-signed yet, so Windows SmartScreen may warn on
-          first run: **More info -> Run anyway**.
+          Windows 10/11, 64-bit.
 
-          The installer checks for [VB-CABLE](https://vb-audio.com/Cable/)
-          by VB-Audio, which creates the virtual microphone: Perfect
-          Voice sends your processed voice into **CABLE Input** and
-          other apps hear it from **CABLE Output**. Pick **CABLE
-          Output** as the microphone in Discord or your game.
+          1. Download ``$name.exe`` below and open it. It is not
+             code-signed yet, so Windows SmartScreen may warn on
+             first run: **More info -> Run anyway**.
+          2. The installer checks for
+             [VB-CABLE](https://vb-audio.com/Cable/) by VB-Audio,
+             which creates the virtual microphone. If it is missing,
+             leave **Download and install VB-CABLE now** selected:
+             the installer downloads it from the official VB-Audio
+             source, verifies it, and opens the official VB-CABLE
+             setup. Accept the administrator prompt and click
+             **Install Driver** there.
+          3. If VB-CABLE was just installed, restart Windows when
+             asked. Perfect Voice opens by itself once after the
+             restart; pick your real microphone and use **Test my
+             voice**.
+          4. In Discord or your game, pick **CABLE Output** as the
+             microphone. Perfect Voice sends your processed voice
+             into **CABLE Input**; apps hear it from **CABLE
+             Output**.
 
           ## Verify the download
 
           SHA-256 of the installer is in ``$name.exe.sha256`` next to it.
           "@
           $notes | Set-Content 'dist\release-notes.md' -Encoding utf8
+          gh release view "v$version" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "PERFECT_VOICE_RELEASE_EXISTS v$version"
+            exit 0
+          }
           gh release create "v$version" $setup "$setup.sha256" --title "Perfect Voice v$version" --notes-file 'dist\release-notes.md'
           if ($LASTEXITCODE -ne 0) { throw "gh release create failed with exit code $LASTEXITCODE" }
           Write-Host "PERFECT_VOICE_RELEASE_OK v$version"
